@@ -40,7 +40,7 @@ export default function OnboardingPage() {
   return (
     <div className="flex min-h-screen flex-col bg-background">
       <header className="flex items-center gap-2.5 px-5 py-4 sm:px-8">
-        <img src="/logo.svg" alt="" width={28} height={28} className="rounded-lg" />
+        <img src="/logo-icon.png" alt="" width={28} height={28} className="rounded-lg" />
         <span className="text-base font-bold text-foreground">{PRODUCT_NAME}</span>
         {/* M5: set-up is optional. Every answer is saved step by step, so
             leaving keeps the progress, and the dashboard offers to continue. */}

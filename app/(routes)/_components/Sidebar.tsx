@@ -140,7 +140,7 @@ function SidebarUserFooter() {
 function SidebarBrand() {
   return (
     <Link href="/" className="flex items-center gap-2.5 px-5 py-5">
-      <img src="/logo.svg" alt="" width={30} height={30} className="shrink-0 rounded-lg" />
+      <img src="/logo-icon.png" alt="" width={30} height={30} className="shrink-0 rounded-lg" />
       <span className="truncate text-base font-bold text-sidebar-foreground">
         AI Mock Interview
       </span>
@@ -186,7 +186,7 @@ function Sidebar({ mobileOpen, onClose }: SidebarProps) {
             >
               <div className="flex items-center justify-between px-5 py-5">
                 <Link href="/" onClick={onClose} className="flex items-center gap-2.5">
-                  <img src="/logo.svg" alt="" width={28} height={28} className="rounded-lg" />
+                  <img src="/logo-icon.png" alt="" width={28} height={28} className="rounded-lg" />
                   <span className="text-base font-bold text-sidebar-foreground">
                     AI Mock Interview
                   </span>

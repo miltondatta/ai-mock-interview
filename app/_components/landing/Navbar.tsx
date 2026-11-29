@@ -37,10 +37,10 @@ export default function Navbar() {
       <nav className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <Link href="/#home" className="flex shrink-0 items-center">
           <Image
-            src="/arovia-logo.png"
-            alt="Arovia"
-            width={1321}
-            height={457}
+            src="/vivaloop-logo.png"
+            alt="Vivaloop"
+            width={2096}
+            height={483}
             priority
             className="h-9 w-auto object-contain sm:h-10"
           />

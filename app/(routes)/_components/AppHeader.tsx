@@ -21,7 +21,7 @@ function AppHeader({ onMenuClick }: AppHeaderProps) {
           <Menu className="size-5" />
         </button>
         <Link href="/" className="flex items-center gap-2.5">
-          <img src="/logo.svg" alt="" width={26} height={26} className="rounded-md" />
+          <img src="/logo-icon.png" alt="" width={26} height={26} className="rounded-md" />
           <span className="text-sm font-bold">AI Mock Interview</span>
         </Link>
       </div>

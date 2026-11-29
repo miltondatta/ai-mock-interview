@@ -63,7 +63,7 @@ export default function WelcomePage() {
   return (
     <div className="flex min-h-screen flex-col bg-background">
       <header className="flex items-center gap-2.5 px-5 py-4 sm:px-8">
-        <img src="/logo.svg" alt="" width={28} height={28} className="rounded-lg" />
+        <img src="/logo-icon.png" alt="" width={28} height={28} className="rounded-lg" />
         <span className="text-base font-bold text-foreground">{PRODUCT_NAME}</span>
       </header>
       <main className="flex flex-1 items-center justify-center px-4 pb-16">

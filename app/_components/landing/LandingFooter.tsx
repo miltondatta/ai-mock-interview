@@ -93,7 +93,7 @@ export default function LandingFooter() {
         <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-4 lg:gap-8">
           <div className="lg:col-span-1">
             <Link href="/#home" className="flex items-center gap-2.5">
-              <img src="/logo.svg" alt="AI Mock Interview logo" className="h-8 w-8" />
+              <img src="/logo-icon.png" alt="Vivaloop logo" className="h-8 w-8" />
               <span className="text-base font-bold text-white">AI Mock Interview</span>
             </Link>
             <p className="mt-4 max-w-xs text-sm leading-relaxed text-white/50">
