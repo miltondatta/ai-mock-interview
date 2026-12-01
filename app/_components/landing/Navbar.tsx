@@ -39,8 +39,8 @@ export default function Navbar() {
           <Image
             src="/vivaloop-logo.png"
             alt="Vivaloop"
-            width={2096}
-            height={483}
+            width={1912}
+            height={427}
             priority
             className="h-9 w-auto object-contain sm:h-10"
           />

@@ -22,7 +22,7 @@ function AppHeader({ onMenuClick }: AppHeaderProps) {
         </button>
         <Link href="/" className="flex items-center gap-2.5">
           <img src="/logo-icon.png" alt="" width={26} height={26} className="rounded-md" />
-          <span className="text-sm font-bold">AI Mock Interview</span>
+          <span className="text-sm font-bold">Viva<span className="text-primary">Loops</span></span>
         </Link>
       </div>
       <UserButton appearance={{ elements: { avatarBox: "w-8 h-8" } }} />

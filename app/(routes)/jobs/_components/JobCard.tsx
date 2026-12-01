@@ -43,27 +43,6 @@ export function JobCard({ item, compact = false }: { item: JobItem; compact?: bo
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
           <h3 className="text-sm font-semibold text-foreground sm:text-base">{job.title}</h3>
-          {deadlineLabel && (
-            <span
-              className={cn(
-                "shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold",
-                closingSoon ? "bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground"
-              )}
-            >
-              {deadlineLabel}
-            </span>
-          )}
-          {match && (
-            <span
-              className={cn(
-                "shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold",
-                match.score >= 70 ? "bg-success/15 text-success" : "bg-primary/10 text-primary"
-              )}
-              title="How closely this job matches your profile"
-            >
-              {match.score}% match
-            </span>
-          )}
         </div>
 
         <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground sm:text-sm">
@@ -106,7 +85,28 @@ export function JobCard({ item, compact = false }: { item: JobItem; compact?: bo
         )}
       </div>
 
-      <div className="flex shrink-0 flex-col items-start gap-1 sm:items-end">
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
+        {deadlineLabel && (
+          <span
+            className={cn(
+              "shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold",
+              closingSoon ? "bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground"
+            )}
+          >
+            {deadlineLabel}
+          </span>
+        )}
+        {match && (
+          <span
+            className={cn(
+              "shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold",
+              match.score >= 70 ? "bg-success/15 text-success" : "bg-primary/10 text-primary"
+            )}
+            title="How closely this job matches your profile"
+          >
+            {match.score}% match
+          </span>
+        )}
         <a
           href={job.applyUrl}
           target="_blank"

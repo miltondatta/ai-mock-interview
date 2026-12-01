@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
-import { Outfit } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import { ClerkProvider } from '@clerk/nextjs'
 import { ConvexClientProvider } from "./ConvexClientProvider";
-const outfit = Outfit({
-  // variable: "--font-geist-sans",
-  subsets: ["latin"]
+const outfit = localFont({
+  src: "./fonts/Outfit-Variable.woff2",
+  weight: "100 900",
+  display: "swap",
 });
 
 // const geistMono = Geist_Mono({
@@ -14,7 +15,7 @@ const outfit = Outfit({
 // });
 
 export const metadata: Metadata = {
-  title: "Arovia",
+  title: "VivaLoops",
   description: "Practice job interviews with AI-powered mock interview sessions.",
 };
 
