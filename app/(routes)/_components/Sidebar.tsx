@@ -1,11 +1,11 @@
 "use client"
 
-import React, { useContext } from "react"
+import React, { useContext, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { motion, AnimatePresence } from "motion/react"
-import { UserButton } from "@clerk/nextjs"
-import { Home, LayoutDashboard, Sparkles, CircleHelp, X, Video, Settings, FileSearch, FolderOpen, BookOpen, GraduationCap, Bot, CircleUserRound, BriefcaseBusiness, MessagesSquare } from "lucide-react"
+import { UserButton, useClerk } from "@clerk/nextjs"
+import { Home, LayoutDashboard, Sparkles, CircleHelp, X, Video, Settings, FileSearch, FolderOpen, BookOpen, GraduationCap, Bot, CircleUserRound, BriefcaseBusiness, MessagesSquare, ChevronUp, LogOut } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { UserDetailContext } from "@/context/UserDetailContext"
 
@@ -41,11 +41,6 @@ const MenuOptions = [
     icon: BriefcaseBusiness,
   },
   {
-    name: "My Profile",
-    path: "/profile",
-    icon: CircleUserRound,
-  },
-  {
     name: "Manage Resume",
     path: "/manage-resume",
     icon: FolderOpen,
@@ -69,6 +64,14 @@ const MenuOptions = [
     name: "Upgrade",
     path: "/upgrade",
     icon: Sparkles,
+  },
+]
+
+const UserMenuOptions = [
+  {
+    name: "My Profile",
+    path: "/profile",
+    icon: CircleUserRound,
   },
   {
     name: "How it works?",
@@ -115,24 +118,97 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   )
 }
 
-function SidebarUserFooter() {
+function SidebarUserFooter({ onNavigate }: { onNavigate?: () => void }) {
   const { userDetail } = useContext(UserDetailContext)
+  const { signOut } = useClerk()
+  const [isOpen, setIsOpen] = useState(false)
+  const containerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!isOpen) return
+    const handleClickOutside = (event: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setIsOpen(false)
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside)
+    return () => document.removeEventListener("mousedown", handleClickOutside)
+  }, [isOpen])
+
+  const closeAll = () => {
+    setIsOpen(false)
+    onNavigate?.()
+  }
 
   return (
-    <div className="flex items-center gap-3 border-t border-sidebar-border px-4 py-4">
-      <UserButton
-        appearance={{
-          elements: { avatarBox: "w-9 h-9" },
-        }}
-      />
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium text-sidebar-foreground">
-          {userDetail?.name || "Your account"}
-        </p>
-        <p className="truncate text-xs text-sidebar-foreground/60">
-          {userDetail?.email || ""}
-        </p>
-      </div>
+    <div ref={containerRef} className="relative border-t border-sidebar-border">
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 8 }}
+            transition={{ duration: 0.15 }}
+            className="absolute inset-x-3 bottom-full mb-2 flex flex-col gap-1 rounded-lg border border-sidebar-border bg-sidebar p-1.5 shadow-lg"
+          >
+            {UserMenuOptions.map((option) => {
+              const Icon = option.icon
+              return (
+                <Link
+                  key={option.path}
+                  href={option.path}
+                  onClick={closeAll}
+                  className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                >
+                  <Icon className="size-[18px] shrink-0" />
+                  <span className="truncate">{option.name}</span>
+                </Link>
+              )
+            })}
+            <button
+              type="button"
+              onClick={() => {
+                setIsOpen(false)
+                onNavigate?.()
+                signOut({ redirectUrl: "/" })
+              }}
+              className="flex items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+            >
+              <LogOut className="size-[18px] shrink-0" />
+              <span className="truncate">Sign Out</span>
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <button
+        type="button"
+        onClick={() => setIsOpen((prev) => !prev)}
+        aria-expanded={isOpen}
+        className="flex w-full items-center gap-3 px-4 py-4 text-left transition-colors hover:bg-sidebar-accent"
+      >
+        <span onClick={(e) => e.stopPropagation()}>
+          <UserButton
+            appearance={{
+              elements: { avatarBox: "w-9 h-9" },
+            }}
+          />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium text-sidebar-foreground">
+            {userDetail?.name || "Your account"}
+          </p>
+          <p className="truncate text-xs text-sidebar-foreground/60">
+            {userDetail?.email || ""}
+          </p>
+        </div>
+        <ChevronUp
+          className={cn(
+            "size-4 shrink-0 text-sidebar-foreground/60 transition-transform",
+            isOpen ? "rotate-180" : ""
+          )}
+        />
+      </button>
     </div>
   )
 }
@@ -200,7 +276,7 @@ function Sidebar({ mobileOpen, onClose }: SidebarProps) {
                 </button>
               </div>
               <SidebarNav onNavigate={onClose} />
-              <SidebarUserFooter />
+              <SidebarUserFooter onNavigate={onClose} />
             </motion.aside>
           </>
         )}
