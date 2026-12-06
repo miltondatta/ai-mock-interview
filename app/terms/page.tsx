@@ -5,7 +5,7 @@ import LegalBody from "../_components/legal/LegalBody";
 import { termsSections, EFFECTIVE_DATE_PLACEHOLDER, LAST_UPDATED_PLACEHOLDER } from "../_components/legal/legalData";
 
 export const metadata: Metadata = {
-  title: "Terms of Service | AI Mock Interview",
+  title: "Terms of Service | VivaLoops",
 };
 
 export default function TermsOfServicePage() {
@@ -20,7 +20,7 @@ export default function TermsOfServicePage() {
             </span>
             <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-stone-900 sm:text-4xl">Terms of Service</h1>
             <p className="mt-3 max-w-2xl text-base text-stone-600 sm:text-lg">
-              Please review the terms and conditions governing your use of AI Mock Interview.
+              Please review the terms and conditions governing your use of VivaLoops.
             </p>
             <div className="mt-6 flex flex-wrap gap-x-6 gap-y-1 text-sm text-stone-500">
               <span>

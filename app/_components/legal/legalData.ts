@@ -22,16 +22,16 @@ export const privacySections: LegalSection[] = [
     number: 1,
     title: "Introduction",
     blocks: [
-      { type: "p", text: 'Welcome to **AI Mock Interview** ("we", "our", "us", or the "Platform").' },
+      { type: "p", text: 'Welcome to **VivaLoops** ("we", "our", "us", or the "Platform").' },
       {
         type: "p",
-        text: "AI Mock Interview is an AI-powered interview preparation platform designed to help job seekers prepare for employment interviews through resume analysis, personalized interview questions, AI-powered practice sessions, voice-based interview simulations, and performance feedback.",
+        text: "VivaLoops is an AI-powered interview preparation platform designed to help job seekers prepare for employment interviews through resume analysis, personalized interview questions, AI-powered practice sessions, voice-based interview simulations, and performance feedback.",
       },
       {
         type: "p",
         text: "We respect your privacy and are committed to protecting your personal information. This Privacy Policy explains what information we collect, how we use it, when we share it, how we protect it, and what choices and rights you may have when using our Platform.",
       },
-      { type: "p", text: "By accessing or using AI Mock Interview, you acknowledge that you have read this Privacy Policy." },
+      { type: "p", text: "By accessing or using VivaLoops, you acknowledge that you have read this Privacy Policy." },
       {
         type: "contact",
         lines: [
@@ -190,7 +190,7 @@ export const privacySections: LegalSection[] = [
     blocks: [
       {
         type: "p",
-        text: "AI Mock Interview uses artificial intelligence technologies to provide interview preparation and assessment features.",
+        text: "VivaLoops uses artificial intelligence technologies to provide interview preparation and assessment features.",
       },
       {
         type: "p",
@@ -215,7 +215,7 @@ export const privacySections: LegalSection[] = [
       },
       {
         type: "notice",
-        text: "**AI Mock Interview does not guarantee employment, interview success, recruitment decisions, or the accuracy of AI-generated assessments.**",
+        text: "**VivaLoops does not guarantee employment, interview success, recruitment decisions, or the accuracy of AI-generated assessments.**",
       },
       { type: "p", text: "Please do not submit highly sensitive personal information unless it is necessary for the feature you are using." },
     ],
@@ -418,7 +418,7 @@ export const privacySections: LegalSection[] = [
     blocks: [
       {
         type: "p",
-        text: "AI Mock Interview is intended for individuals who are legally able to use the service under the laws applicable to them.",
+        text: "VivaLoops is intended for individuals who are legally able to use the service under the laws applicable to them.",
       },
       {
         type: "p",
@@ -491,14 +491,14 @@ export const termsSections: LegalSection[] = [
     number: 1,
     title: "Introduction and Acceptance",
     blocks: [
-      { type: "p", text: 'Welcome to **AI Mock Interview** ("we", "our", "us", or the "Platform").' },
+      { type: "p", text: 'Welcome to **VivaLoops** ("we", "our", "us", or the "Platform").' },
       {
         type: "p",
-        text: 'These Terms of Service ("Terms") govern your access to and use of the AI Mock Interview website, applications, features, and related services.',
+        text: 'These Terms of Service ("Terms") govern your access to and use of the VivaLoops website, applications, features, and related services.',
       },
       {
         type: "p",
-        text: "AI Mock Interview is an AI-powered interview preparation platform that helps users practice employment interviews through resume analysis, personalized question generation, AI-powered interview simulations, voice interaction, and performance feedback.",
+        text: "VivaLoops is an AI-powered interview preparation platform that helps users practice employment interviews through resume analysis, personalized question generation, AI-powered interview simulations, voice interaction, and performance feedback.",
       },
       {
         type: "p",
@@ -557,7 +557,7 @@ export const termsSections: LegalSection[] = [
     number: 3,
     title: "Description of Services",
     blocks: [
-      { type: "p", text: "AI Mock Interview may provide some or all of the following features:" },
+      { type: "p", text: "VivaLoops may provide some or all of the following features:" },
       { type: "h3", text: "3.1 Resume Management" },
       { type: "p", text: "Users may upload, store, manage, and reuse resumes or CV documents for interview preparation." },
       { type: "h3", text: "3.2 Resume Match Analyzer" },
@@ -617,7 +617,7 @@ export const termsSections: LegalSection[] = [
       },
       {
         type: "p",
-        text: "AI Mock Interview is an interview preparation tool. It is not an employer, recruitment agency, staffing agency, or employment placement service.",
+        text: "VivaLoops is an interview preparation tool. It is not an employer, recruitment agency, staffing agency, or employment placement service.",
       },
       {
         type: "notice",
@@ -712,7 +712,7 @@ export const termsSections: LegalSection[] = [
       { type: "h3", text: "8.1 Subscription Plans" },
       {
         type: "p",
-        text: "AI Mock Interview may offer free and paid subscription plans with different features, usage allowances, and access levels.",
+        text: "VivaLoops may offer free and paid subscription plans with different features, usage allowances, and access levels.",
       },
       { type: "p", text: "The features, prices, billing periods, and applicable limits will be displayed on the Platform before purchase." },
       { type: "h3", text: "8.2 Payment Processing" },

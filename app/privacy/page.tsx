@@ -5,7 +5,7 @@ import LegalBody from "../_components/legal/LegalBody";
 import { privacySections, EFFECTIVE_DATE_PLACEHOLDER, LAST_UPDATED_PLACEHOLDER } from "../_components/legal/legalData";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy | AI Mock Interview",
+  title: "Privacy Policy | VivaLoops",
 };
 
 export default function PrivacyPolicyPage() {
@@ -20,7 +20,7 @@ export default function PrivacyPolicyPage() {
             </span>
             <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-stone-900 sm:text-4xl">Privacy Policy</h1>
             <p className="mt-3 max-w-2xl text-base text-stone-600 sm:text-lg">
-              Your privacy matters to us. Learn how AI Mock Interview collects, uses, and protects your information.
+              Your privacy matters to us. Learn how VivaLoops collects, uses, and protects your information.
             </p>
             <div className="mt-6 flex flex-wrap gap-x-6 gap-y-1 text-sm text-stone-500">
               <span>
