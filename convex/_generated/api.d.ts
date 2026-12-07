@@ -23,7 +23,13 @@ import type * as StudyRoomWorkspace from "../StudyRoomWorkspace.js";
 import type * as UserProfile from "../UserProfile.js";
 import type * as UserSettings from "../UserSettings.js";
 import type * as admin from "../admin.js";
+import type * as adminOrganizations from "../adminOrganizations.js";
+import type * as adminRbac from "../adminRbac.js";
+import type * as adminSeats from "../adminSeats.js";
+import type * as adminUserImports from "../adminUserImports.js";
+import type * as billing from "../billing.js";
 import type * as crons from "../crons.js";
+import type * as entitlementCatalog from "../entitlementCatalog.js";
 import type * as extractSkills from "../extractSkills.js";
 import type * as himalayasSync from "../himalayasSync.js";
 import type * as http from "../http.js";
@@ -35,6 +41,8 @@ import type * as jobSyncShared from "../jobSyncShared.js";
 import type * as jobicy from "../jobicy.js";
 import type * as profileMatchingShared from "../profileMatchingShared.js";
 import type * as rateLimit from "../rateLimit.js";
+import type * as rbacCatalog from "../rbacCatalog.js";
+import type * as subscriptionPlans from "../subscriptionPlans.js";
 import type * as users from "../users.js";
 
 import type {
@@ -59,7 +67,13 @@ declare const fullApi: ApiFromModules<{
   UserProfile: typeof UserProfile;
   UserSettings: typeof UserSettings;
   admin: typeof admin;
+  adminOrganizations: typeof adminOrganizations;
+  adminRbac: typeof adminRbac;
+  adminSeats: typeof adminSeats;
+  adminUserImports: typeof adminUserImports;
+  billing: typeof billing;
   crons: typeof crons;
+  entitlementCatalog: typeof entitlementCatalog;
   extractSkills: typeof extractSkills;
   himalayasSync: typeof himalayasSync;
   http: typeof http;
@@ -71,6 +85,8 @@ declare const fullApi: ApiFromModules<{
   jobicy: typeof jobicy;
   profileMatchingShared: typeof profileMatchingShared;
   rateLimit: typeof rateLimit;
+  rbacCatalog: typeof rbacCatalog;
+  subscriptionPlans: typeof subscriptionPlans;
   users: typeof users;
 }>;
 

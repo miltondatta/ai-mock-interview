@@ -123,7 +123,9 @@ export default defineSchema({
       elevenlabsConversationId: v.optional(v.string()),
       transcript: v.optional(v.any()),
       feedback: v.optional(v.any())
-    }),
+    })
+      // Additive (M7): counts a user's interviews for plan usage limits.
+      .index('by_user', ['userId']),
 
     // --- Admin panel (see app/admin) -----------------------------------------
     // Single-row credential store for the admin panel login. The password is
@@ -160,6 +162,280 @@ export default defineSchema({
       sortOrder: v.number(),
       updatedAt: v.number(),
     }),
+    // Admin bulk user import jobs (M3). One row per uploaded file; per-record
+    // state lives in AdminUserImportRowTable so processing can run in bounded
+    // batches and resume safely after an interruption.
+    AdminUserImportTable: defineTable({
+      fileName: v.string(),
+      fileHash: v.string(), // SHA-256 of the file contents, to warn about repeated imports
+      mode: v.string(), // "invite" (Clerk invitation email) | "create" (Clerk account, no email)
+      status: v.string(), // "processing" | "completed" | "cancelled"
+      createdBy: v.string(), // admin username
+      totalRecords: v.number(),
+      invalidRecords: v.number(),
+      duplicateRecords: v.number(), // duplicates within the file
+      existingRecords: v.number(), // existing accounts / pending invitations (at validation or processing)
+      succeeded: v.number(),
+      invitationsSent: v.number(),
+      accountsCreated: v.number(),
+      failed: v.number(),
+      createdAt: v.number(),
+      updatedAt: v.number(),
+      completedAt: v.optional(v.number()),
+    })
+      .index("by_hash", ["fileHash"])
+      .index("by_createdAt", ["createdAt"]),
+    AdminUserImportRowTable: defineTable({
+      importId: v.id("AdminUserImportTable"),
+      rowNumber: v.number(), // spreadsheet row number (header = row 1)
+      email: v.string(),
+      fullName: v.string(),
+      phone: v.optional(v.string()),
+      // "pending" | "processing" | "succeeded" | "skipped" | "invalid" | "duplicate" | "failed"
+      status: v.string(),
+      reason: v.optional(v.string()),
+      clerkUserId: v.optional(v.string()),
+      clerkInvitationId: v.optional(v.string()),
+      claimedAt: v.optional(v.number()),
+      updatedAt: v.number(),
+    })
+      .index("by_import_status", ["importId", "status"])
+      .index("by_import_row", ["importId", "rowNumber"]),
+    // Admin-sent Clerk invitations (M3). Clerk owns the invitation and its
+    // lifecycle status; this only adds what Clerk doesn't keep (recipient name,
+    // inviting admin, source import, resend chain).
+    AdminInvitationTable: defineTable({
+      clerkInvitationId: v.string(),
+      email: v.string(),
+      fullName: v.optional(v.string()),
+      invitedBy: v.string(),
+      importId: v.optional(v.id("AdminUserImportTable")),
+      expiresAt: v.number(),
+      createdAt: v.number(),
+      resentFrom: v.optional(v.string()), // previous Clerk invitation id
+      supersededBy: v.optional(v.string()), // set when resent (old one is revoked)
+    })
+      .index("by_clerk_id", ["clerkInvitationId"])
+      .index("by_email", ["email"]),
+    // Organizations (M4). Tenant organizations managed from the admin panel.
+    // Organizations are never hard-deleted (status "Archived" instead) so
+    // members and related records are never orphaned.
+    OrganizationTable: defineTable({
+      name: v.string(),
+      nameLower: v.string(),
+      code: v.string(), // unique, uppercase letters/numbers/dashes
+      type: v.string(),
+      description: v.optional(v.string()),
+      website: v.optional(v.string()),
+      logoStorageId: v.optional(v.id("_storage")),
+      contactName: v.string(),
+      contactEmail: v.string(),
+      contactPhone: v.optional(v.string()),
+      addressLine: v.optional(v.string()),
+      city: v.optional(v.string()),
+      state: v.optional(v.string()),
+      country: v.optional(v.string()),
+      postalCode: v.optional(v.string()),
+      status: v.string(), // "Active" | "Pending" | "Suspended" | "Archived"
+      createdBy: v.string(), // admin username
+      createdAt: v.number(),
+      updatedAt: v.number(),
+      archivedAt: v.optional(v.number()),
+      // Seat capacity (M5). Set by a platform admin from Seat Allocation; the
+      // only place capacity is stored. Absent = "Not configured".
+      seatCapacity: v.optional(v.number()),
+      seatCapacityUpdatedAt: v.optional(v.number()),
+      seatCapacityUpdatedBy: v.optional(v.string()),
+    })
+      .index("by_code", ["code"])
+      .index("by_nameLower", ["nameLower"])
+      .index("by_createdAt", ["createdAt"]),
+    OrganizationDepartmentTable: defineTable({
+      organizationId: v.id("OrganizationTable"),
+      name: v.string(),
+      managerUserId: v.optional(v.id("UserTable")),
+      createdAt: v.number(),
+      updatedAt: v.number(),
+    }).index("by_org", ["organizationId"]),
+    OrganizationTeamTable: defineTable({
+      organizationId: v.id("OrganizationTable"),
+      departmentId: v.id("OrganizationDepartmentTable"),
+      name: v.string(),
+      leadUserId: v.optional(v.id("UserTable")),
+      createdAt: v.number(),
+      updatedAt: v.number(),
+    })
+      .index("by_org", ["organizationId"])
+      .index("by_department", ["departmentId"]),
+    // Organization membership: a user belongs to at most one organization.
+    OrganizationMemberTable: defineTable({
+      organizationId: v.id("OrganizationTable"),
+      userId: v.id("UserTable"),
+      departmentId: v.optional(v.id("OrganizationDepartmentTable")),
+      teamId: v.optional(v.id("OrganizationTeamTable")),
+      addedBy: v.string(),
+      createdAt: v.number(),
+      updatedAt: v.number(),
+      // Enterprise seat (M5): set while the member holds one of the
+      // organization's seats. One membership per user => one seat per user.
+      seatAssignedAt: v.optional(v.number()),
+      seatAssignedBy: v.optional(v.string()),
+    })
+      .index("by_org", ["organizationId"])
+      .index("by_user", ["userId"])
+      .index("by_department", ["departmentId"])
+      .index("by_team", ["teamId"]),
+    // Seat reservations for pending invitations (M5). Links an organization
+    // to an existing M3/Clerk invitation; reconciled with Clerk status.
+    OrganizationSeatReservationTable: defineTable({
+      organizationId: v.id("OrganizationTable"),
+      email: v.string(), // lowercased
+      fullName: v.optional(v.string()),
+      clerkInvitationId: v.string(),
+      departmentId: v.optional(v.id("OrganizationDepartmentTable")),
+      teamId: v.optional(v.id("OrganizationTeamTable")),
+      status: v.string(), // "Pending" | "Converted" | "Released"
+      invitationAccepted: v.optional(v.boolean()), // accepted, awaiting first sign-in
+      resolution: v.optional(v.string()),
+      createdBy: v.string(),
+      createdAt: v.number(),
+      updatedAt: v.number(),
+      resolvedAt: v.optional(v.number()),
+    })
+      .index("by_org_status", ["organizationId", "status"])
+      .index("by_email_status", ["email", "status"])
+      .index("by_status", ["status"]),
+    // Seat allocation history (M5) - seat changes only, not a general audit log.
+    OrganizationSeatHistoryTable: defineTable({
+      organizationId: v.id("OrganizationTable"),
+      action: v.string(), // Assigned | Reassigned | Released | Reserved | Reservation released | Reservation converted | Capacity changed
+      subject: v.optional(v.string()), // member / invitee name or email
+      userId: v.optional(v.id("UserTable")),
+      fromLabel: v.optional(v.string()),
+      toLabel: v.optional(v.string()),
+      detail: v.optional(v.string()),
+      performedBy: v.string(),
+      createdAt: v.number(),
+    }).index("by_org_createdAt", ["organizationId", "createdAt"]),
+    // Custom roles (M6). System roles (Super Admin, Organization Admin,
+    // Candidate) are defined in code (convex/rbacCatalog.ts) and are never
+    // stored, so they can't be edited or removed. Permissions are stable ids
+    // from the catalog. Scope and organization are fixed after creation.
+    RoleTable: defineTable({
+      name: v.string(),
+      nameLower: v.string(),
+      description: v.string(),
+      scope: v.string(), // "platform" | "organization"
+      // Organization scope only: bound to one organization. Absent on an
+      // organization role = template usable in every organization.
+      organizationId: v.optional(v.id("OrganizationTable")),
+      permissions: v.array(v.string()),
+      status: v.string(), // "Active" | "Inactive" (inactive roles grant nothing)
+      createdBy: v.string(),
+      createdAt: v.number(),
+      updatedBy: v.optional(v.string()),
+      updatedAt: v.number(),
+    })
+      .index("by_scope_nameLower", ["scope", "nameLower"])
+      .index("by_org", ["organizationId"]),
+    // Role assignments (M6): one role per user per scope (one platform role,
+    // and one role per organization the user is a member of).
+    RoleAssignmentTable: defineTable({
+      userId: v.id("UserTable"),
+      roleKey: v.string(), // RoleTable id, or a system role key ("system:...")
+      scope: v.string(), // "platform" | "organization"
+      organizationId: v.optional(v.id("OrganizationTable")),
+      assignedBy: v.string(),
+      assignedAt: v.number(),
+      updatedAt: v.number(),
+    })
+      .index("by_user", ["userId"])
+      .index("by_user_scope_org", ["userId", "scope", "organizationId"])
+      .index("by_role", ["roleKey"])
+      .index("by_org", ["organizationId"]),
+    // Subscription plan configuration (M7) - the application-side layer next
+    // to Clerk Billing. Clerk stays authoritative for plans, prices, trials and
+    // subscriptions (never copied here); this table holds only what Clerk
+    // can't: plan classification, seat limit and feature entitlements.
+    //   source "clerk"  : planKey = Clerk plan slug (row created on first save)
+    //   source "custom" : plan defined in the app (Enterprise, not billed
+    //                     through Clerk); name/description/status live here.
+    SubscriptionPlanConfigTable: defineTable({
+      planKey: v.string(), // unique identifier
+      source: v.string(), // "clerk" | "custom"
+      clerkPlanId: v.optional(v.string()),
+      name: v.optional(v.string()), // custom plans only
+      description: v.optional(v.string()), // custom plans only
+      status: v.optional(v.string()), // custom plans only: "Active" | "Disabled"
+      planType: v.string(), // "Free Tier" | "Paid" | "Enterprise"
+      targetCustomer: v.string(), // "Individual" | "Team" | "Enterprise"
+      seatLimit: v.optional(v.number()),
+      // Feature entitlements (ids from convex/entitlementCatalog.ts).
+      entitlements: v.array(
+        v.object({
+          feature: v.string(),
+          enabled: v.boolean(),
+          limit: v.optional(v.union(v.number(), v.null())), // null = unlimited
+          values: v.optional(v.array(v.string())),
+        })
+      ),
+      createdBy: v.string(),
+      createdAt: v.number(),
+      updatedBy: v.optional(v.string()),
+      updatedAt: v.number(),
+    }).index("by_planKey", ["planKey"]),
+    // Enterprise contracts (M8) - the commercial agreement with an enterprise
+    // organization. Not a subscription and not a billing record: Clerk Billing
+    // stays authoritative for subscriptions, and no invoices/payments are
+    // stored. Seat capacity stays on OrganizationTable (M5); seatCommitment is
+    // the contracted figure only.
+    EnterpriseContractTable: defineTable({
+      contractNumber: v.string(), // unique, e.g. "CTR-2026-001"
+      organizationId: v.id("OrganizationTable"),
+      name: v.string(),
+      description: v.optional(v.string()),
+      status: v.string(), // "Pending" | "Active" | "Expired" | "Terminated"
+      planKey: v.optional(v.string()), // M7 plan key (SubscriptionPlanConfigTable)
+      termStart: v.number(),
+      termEnd: v.number(),
+      seatCommitment: v.optional(v.number()),
+      contractValueMinor: v.optional(v.number()), // minor units (cents)
+      currency: v.optional(v.string()), // ISO 4217, e.g. "USD"
+      valuePeriod: v.optional(v.string()), // "Annual" | "Total contract"
+      billingFrequency: v.optional(v.string()), // Monthly | Quarterly | Semi-annual | Annual | One-time | Custom
+      paymentTerms: v.optional(v.string()), // e.g. "Net 30"
+      autoRenew: v.optional(v.boolean()),
+      renewalNoticeDays: v.optional(v.number()),
+      renewalNotes: v.optional(v.string()),
+      renewalCount: v.optional(v.number()),
+      accountOwner: v.optional(v.string()), // internal owner
+      customerContactName: v.optional(v.string()),
+      customerContactEmail: v.optional(v.string()),
+      notes: v.optional(v.string()),
+      activatedAt: v.optional(v.number()),
+      endedAt: v.optional(v.number()),
+      endReason: v.optional(v.string()),
+      createdBy: v.string(),
+      createdAt: v.number(),
+      updatedBy: v.optional(v.string()),
+      updatedAt: v.number(),
+    })
+      .index("by_number", ["contractNumber"])
+      .index("by_org", ["organizationId"])
+      .index("by_status", ["status"]),
+    // Subscription & contract action log (M8). Records who did what to a
+    // Clerk subscription or an enterprise contract; not a general audit log.
+    BillingAuditLogTable: defineTable({
+      entityType: v.string(), // "subscription" | "contract"
+      entityId: v.string(), // Clerk user id, or EnterpriseContractTable id
+      action: v.string(),
+      summary: v.string(),
+      outcome: v.string(), // "Succeeded" | "Failed"
+      providerRef: v.optional(v.string()), // e.g. Clerk subscription item id
+      organizationId: v.optional(v.id("OrganizationTable")),
+      actor: v.string(),
+      createdAt: v.number(),
+    }).index("by_entity", ["entityType", "entityId", "createdAt"]),
     // Languages managed from admin Settings > Language. Codes are the ISO
     // 639-1 (or ElevenLabs-specific, e.g. "fil") language codes ElevenLabs uses.
     AdminLanguageTable: defineTable({

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { currentUser } from "@clerk/nextjs/server";
 import { ConvexHttpClient } from "convex/browser";
 import { api } from "@/convex/_generated/api";
+import { requireFeature, resolveUserEntitlements } from "@/lib/entitlements";
 import { sanitizeCandidateText } from "@/utils/sanitizeText";
 import { generateStudyPlan } from "@/utils/studyPlanner/planGenerator";
 import { LEVELS, type Level } from "@/utils/studyPlanner/schemas";
@@ -85,6 +86,11 @@ export async function POST(req: NextRequest) {
               .filter((p: string) => p.length > 0)
               .slice(0, 10)
         : [];
+
+    // Plan entitlement (M7, lib/entitlements.ts) - checked before the daily
+    // rate limit so a plan without this feature doesn't consume a token.
+    const entitlementDenied = requireFeature(await resolveUserEntitlements(convexClient, user.id, convexUser._id), "study_planner");
+    if (entitlementDenied) return entitlementDenied;
 
     const rateLimit = await convexClient.mutation(api.rateLimit.consumeStudyPlanGenerate, {
         userId: convexUser._id,

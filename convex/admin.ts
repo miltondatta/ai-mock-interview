@@ -189,6 +189,148 @@ export const GetDashboardStats = query({
   },
 });
 
+// M1 Admin Dashboard overview. Read-only, admin-session protected. Every
+// figure here is derived from data that already exists (UserTable,
+// InterviewSessionTable, JobMatchingConfigAuditTable, jobSyncRuns); metrics
+// without a backing data source (organizations, subscriptions, revenue,
+// invitations, seats) are deliberately not returned so the UI can show them
+// as unavailable instead of inventing numbers.
+const DAY_MS = 24 * 60 * 60 * 1000;
+const JOB_SYNC_PROVIDERS = ["himalayas", "jobicy"];
+
+export const GetAdminDashboardOverview = query({
+  args: {
+    token: v.string(),
+    range: v.union(v.literal("7d"), v.literal("30d"), v.literal("90d"), v.literal("ytd")),
+  },
+  handler: async (ctx, args) => {
+    await requireSession(ctx, args.token);
+
+    const now = Date.now();
+
+    // Period window + equal-width buckets for the trend charts.
+    let start: number;
+    let buckets: { start: number; end: number }[] = [];
+    if (args.range === "ytd") {
+      const d = new Date(now);
+      start = Date.UTC(d.getUTCFullYear(), 0, 1);
+      for (let m = 0; m <= d.getUTCMonth(); m++) {
+        const bStart = Date.UTC(d.getUTCFullYear(), m, 1);
+        const bEnd = Math.min(Date.UTC(d.getUTCFullYear(), m + 1, 1), now);
+        buckets.push({ start: bStart, end: bEnd });
+      }
+    } else {
+      const days = args.range === "7d" ? 7 : args.range === "30d" ? 30 : 90;
+      const count = args.range === "7d" ? 7 : 6;
+      start = now - days * DAY_MS;
+      const width = (now - start) / count;
+      buckets = Array.from({ length: count }, (_, i) => ({
+        start: Math.round(start + i * width),
+        end: Math.round(start + (i + 1) * width),
+      }));
+    }
+    const periodMs = now - start;
+    // Comparison window of the same length immediately before the period.
+    // Year-to-date has no comparison (shown as a YTD total instead).
+    const priorStart = args.range === "ytd" ? null : start - periodMs;
+
+    const users = await ctx.db.query("UserTable").collect();
+    const interviews = await ctx.db.query("InterviewSessionTable").collect();
+
+    const inRange = (t: number, a: number, b: number) => t >= a && t < b;
+
+    const newUsers = users.filter((u) => inRange(u._creationTime, start, now + 1)).length;
+    const priorNewUsers =
+      priorStart === null ? null : users.filter((u) => inRange(u._creationTime, priorStart, start)).length;
+
+    // "Active" = started at least one interview in the window.
+    const activeIn = (a: number, b: number) =>
+      new Set(interviews.filter((i) => inRange(i._creationTime, a, b)).map((i) => i.userId)).size;
+    const activeUsers = activeIn(start, now + 1);
+    const priorActiveUsers = priorStart === null ? null : activeIn(priorStart, start);
+
+    // Completed interviews, attributed to the time the interview was created
+    // (there is no separate completion timestamp).
+    const completed = interviews.filter((i) => i.status === "completed");
+    const completedInterviews = completed.filter((i) => inRange(i._creationTime, start, now + 1)).length;
+    const priorCompletedInterviews =
+      priorStart === null ? null : completed.filter((i) => inRange(i._creationTime, priorStart, start)).length;
+
+    const registrationTrend = buckets.map((b) => ({
+      start: b.start,
+      value: users.filter((u) => inRange(u._creationTime, b.start, b.end + (b.end >= now ? 1 : 0))).length,
+    }));
+    const interviewActivity = buckets.map((b) => ({
+      start: b.start,
+      value: completed.filter((i) => inRange(i._creationTime, b.start, b.end + (b.end >= now ? 1 : 0))).length,
+    }));
+
+    const interviewCounts = new Map<string, number>();
+    for (const i of interviews) interviewCounts.set(i.userId, (interviewCounts.get(i.userId) ?? 0) + 1);
+
+    const recentUsers = [...users]
+      .sort((a, b) => b._creationTime - a._creationTime)
+      .slice(0, 5)
+      .map((u) => ({
+        _id: u._id,
+        name: u.name,
+        email: u.email,
+        joinedAt: u._creationTime,
+        interviews: interviewCounts.get(u._id) ?? 0,
+      }));
+
+    // The only administrative audit trail that exists today.
+    const audit = await ctx.db
+      .query("JobMatchingConfigAuditTable")
+      .withIndex("by_changedAt")
+      .order("desc")
+      .take(5);
+    const recentAdminActivities = audit.map((a) => ({
+      _id: a._id,
+      actor: a.adminUsername,
+      settingKey: a.settingKey,
+      previousValue: a.previousValue,
+      newValue: a.newValue,
+      changedAt: a.changedAt,
+    }));
+
+    const jobSync = await Promise.all(
+      JOB_SYNC_PROVIDERS.map(async (provider) => {
+        const rows = await ctx.db
+          .query("jobSyncRuns")
+          .withIndex("by_provider_started", (q) => q.eq("provider", provider))
+          .order("desc")
+          .take(1);
+        const run = rows[0];
+        return {
+          provider,
+          status: run?.status ?? null,
+          startedAt: run?.startedAt ?? null,
+          finishedAt: run?.finishedAt ?? null,
+        };
+      })
+    );
+
+    return {
+      range: args.range,
+      periodStart: start,
+      generatedAt: now,
+      totalUsers: users.length,
+      newUsers,
+      priorNewUsers,
+      activeUsers,
+      priorActiveUsers,
+      completedInterviews,
+      priorCompletedInterviews,
+      registrationTrend,
+      interviewActivity,
+      recentUsers,
+      recentAdminActivities,
+      jobSync,
+    };
+  },
+});
+
 /* ---------------------------------- Users -------------------------------- */
 
 export const ListUsers = query({
@@ -226,6 +368,206 @@ export const ListUsers = query({
         };
       })
       .sort((a, b) => b.joinedAt - a.joinedAt);
+  },
+});
+
+/* ---------------------- User Management (M2, admin-only) ------------------ */
+// Identity (name, email, avatar, sign-in, status) is owned by Clerk and handled
+// in the Next.js admin API routes. These functions only read/write the
+// application-side records that already exist: UserTable (the same row
+// users.CreateNewUser creates on sign-in, de-duplicated by email) and the phone
+// field of UserProfileTable. No new tables or fields.
+
+async function findUserRowByEmail(ctx: QueryCtx | MutationCtx, email: string) {
+  const exact = await ctx.db
+    .query("UserTable")
+    .filter((q) => q.eq(q.field("email"), email))
+    .first();
+  if (exact) return exact;
+  // Case-insensitive fallback so admin-entered emails still match.
+  const lower = email.trim().toLowerCase();
+  const all = await ctx.db.query("UserTable").collect();
+  return all.find((u) => u.email.trim().toLowerCase() === lower) ?? null;
+}
+
+export const AdminFindUserByEmail = query({
+  args: { token: v.string(), email: v.string() },
+  handler: async (ctx, args) => {
+    await requireSession(ctx, args.token);
+    const user = await findUserRowByEmail(ctx, args.email);
+    if (!user) return null;
+    return {
+      _id: user._id,
+      name: user.name,
+      email: user.email,
+      imageUrl: user.imageUrl,
+      joinedAt: user._creationTime,
+    };
+  },
+});
+
+export const AdminFindUserById = query({
+  args: { token: v.string(), userId: v.id("UserTable") },
+  handler: async (ctx, args) => {
+    await requireSession(ctx, args.token);
+    const user = await ctx.db.get(args.userId);
+    if (!user) return null;
+    return {
+      _id: user._id,
+      name: user.name,
+      email: user.email,
+      imageUrl: user.imageUrl,
+      joinedAt: user._creationTime,
+    };
+  },
+});
+
+// Creates the application user row if it doesn't exist yet (matched by email,
+// exactly like users.CreateNewUser so the user's own first sign-in reuses it),
+// otherwise updates the name. Optionally sets the profile phone number
+// ("" clears it). Returns the UserTable id.
+export const AdminSaveUserRecord = mutation({
+  args: {
+    token: v.string(),
+    email: v.string(),
+    name: v.string(),
+    imageUrl: v.optional(v.string()),
+    phone: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    await requireSession(ctx, args.token);
+    const now = Date.now();
+    const name = args.name.trim();
+
+    let user = await findUserRowByEmail(ctx, args.email);
+    let userId: Id<"UserTable">;
+    if (user) {
+      userId = user._id;
+      const patch: Partial<{ name: string; imageUrl: string }> = {};
+      if (name && user.name !== name) patch.name = name;
+      if (args.imageUrl && !user.imageUrl) patch.imageUrl = args.imageUrl;
+      if (Object.keys(patch).length > 0) await ctx.db.patch(userId, patch);
+    } else {
+      userId = await ctx.db.insert("UserTable", {
+        email: args.email.trim(),
+        name,
+        imageUrl: args.imageUrl ?? "",
+      });
+      user = await ctx.db.get(userId);
+    }
+
+    if (args.phone !== undefined) {
+      const phone = args.phone.trim();
+      const profile = await ctx.db
+        .query("UserProfileTable")
+        .withIndex("by_user", (q) => q.eq("userId", userId))
+        .first();
+      if (profile) {
+        if ((profile.phone ?? "") !== phone) {
+          await ctx.db.patch(profile._id, { phone: phone || undefined, updatedAt: now });
+        }
+      } else if (phone) {
+        // Only create a profile row when there is something to store.
+        await ctx.db.insert("UserProfileTable", { userId, phone, updatedAt: now, createdAt: now });
+      }
+    }
+
+    return userId;
+  },
+});
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+// Everything the User Details screen shows that lives in Convex: profile phone,
+// usage counts and the raw timestamps the Activity tab is built from.
+export const AdminGetUserDetail = query({
+  args: { token: v.string(), userId: v.id("UserTable") },
+  handler: async (ctx, args) => {
+    await requireSession(ctx, args.token);
+    const user = await ctx.db.get(args.userId);
+    if (!user) return null;
+
+    const profile = await ctx.db
+      .query("UserProfileTable")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .first();
+
+    const interviews = await ctx.db
+      .query("InterviewSessionTable")
+      .filter((q) => q.eq(q.field("userId"), args.userId))
+      .collect();
+    const resumes = await ctx.db
+      .query("UserResumeTable")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .collect();
+    const studyPlans = await ctx.db
+      .query("studyPlans")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .collect();
+    const studyRooms = await ctx.db
+      .query("studyRooms")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .collect();
+    const studyRoomSessions = await ctx.db
+      .query("studyRoomSessions")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .collect();
+
+    const now = Date.now();
+    const weeklyInterviews = Array.from({ length: 6 }, (_, i) => {
+      const start = now - (6 - i) * WEEK_MS;
+      const end = start + WEEK_MS;
+      return {
+        start,
+        value: interviews.filter((x) => x._creationTime >= start && x._creationTime < end + (i === 5 ? 1 : 0)).length,
+      };
+    });
+
+    const recentResumes = await Promise.all(
+      [...resumes]
+        .sort((a, b) => b.createdAt - a.createdAt)
+        .slice(0, 5)
+        .map(async (r) => {
+          const doc = await ctx.db.get(r.resumeId);
+          return { at: r.createdAt, fileName: doc?.fileName ?? "Resume" };
+        })
+    );
+
+    return {
+      _id: user._id,
+      name: user.name,
+      email: user.email,
+      imageUrl: user.imageUrl,
+      joinedAt: user._creationTime,
+      phone: profile?.phone ?? null,
+      profileUpdatedAt: profile?.updatedAt ?? null,
+      usage: {
+        interviewSessions: interviews.length,
+        completedInterviews: interviews.filter((i) => i.status === "completed").length,
+        resumeUploads: resumes.length,
+        studyPlans: studyPlans.length,
+        studyRooms: studyRooms.length,
+        studyRoomSessions: studyRoomSessions.length,
+        weeklyInterviews,
+      },
+      recentInterviews: [...interviews]
+        .sort((a, b) => b._creationTime - a._creationTime)
+        .slice(0, 8)
+        .map((i) => ({
+          at: i._creationTime,
+          title: i.jobTitle || (i.resumeFileName ? "Resume-based interview" : "Interview"),
+          status: i.status,
+        })),
+      recentResumes,
+      recentStudyPlans: [...studyPlans]
+        .sort((a, b) => b.createdAt - a.createdAt)
+        .slice(0, 5)
+        .map((p) => ({ at: p.createdAt, title: p.title })),
+      recentStudyRoomSessions: [...studyRoomSessions]
+        .sort((a, b) => b.startedAt - a.startedAt)
+        .slice(0, 5)
+        .map((s) => ({ at: s.startedAt, status: s.status })),
+    };
   },
 });
 

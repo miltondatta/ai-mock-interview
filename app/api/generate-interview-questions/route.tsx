@@ -7,6 +7,7 @@ import { api } from "@/convex/_generated/api";
 import { sanitizeFreeText } from "@/utils/sanitizeText";
 import { addResumeToLibrary, getLibraryResume } from "@/utils/resumeLibrary";
 import type { Id } from "@/convex/_generated/dataModel";
+import { requireOption, requireWithinPerUseLimit, requireWithinPeriodLimit, resolveUserEntitlements } from "@/lib/entitlements";
 
 const convexClient = new ConvexHttpClient(process.env.NEXT_PUBLIC_CONVEX_URL!);
 
@@ -156,6 +157,16 @@ export async function POST(req:NextRequest) {
             return NextResponse.json({ error: "Your resume must be 1 MB or smaller." }, { status: 400 });
         }
     }
+    // Plan entitlements (M7, lib/entitlements.ts): interview sessions per
+    // billing period, allowed levels, questions per interview and languages.
+    // Plans without a configuration keep the previous, unrestricted behaviour.
+    const entitlements = await resolveUserEntitlements(convexClient, user.id, convexUser._id);
+    const entitlementDenied =
+        (await requireWithinPeriodLimit(convexClient, entitlements, "interview.sessions", convexUser._id)) ??
+        requireOption(entitlements, "interview.levels", level) ??
+        requireWithinPerUseLimit(entitlements, "interview.questions", parseInt(qno, 10) || 0) ??
+        (lang !== "en" ? requireOption(entitlements, "interview.languages", "all") : null);
+    if (entitlementDenied) return entitlementDenied;
     // Paused until package/credit options are integrated - resume by uncommenting.
     // const rateLimitUserId = user?.primaryEmailAddress?.emailAddress??'';
     // const rateLimitStatus = await convexClient.mutation(api.rateLimit.consumeGenerateInterviewQuestions, { userId: rateLimitUserId });

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { currentUser } from "@clerk/nextjs/server";
 import { ConvexHttpClient } from "convex/browser";
 import { api } from "@/convex/_generated/api";
+import { requireFeature, resolveUserEntitlements } from "@/lib/entitlements";
 import type { Id } from "@/convex/_generated/dataModel";
 import { generateAnswer } from "@/utils/questionBank/questionAnswerer";
 
@@ -42,6 +43,11 @@ export async function POST(req: NextRequest) {
     if (existing) {
         return NextResponse.json({ answer: existing.structuredAnswer });
     }
+
+    // Plan entitlement (M7, lib/entitlements.ts) - checked before the daily
+    // rate limit so a plan without this feature doesn't consume a token.
+    const entitlementDenied = requireFeature(await resolveUserEntitlements(convexClient, user.id, convexUser._id), "question_bank");
+    if (entitlementDenied) return entitlementDenied;
 
     const rateLimit = await convexClient.mutation(api.rateLimit.consumeQuestionBankAnswer, {
         userId: convexUser._id,

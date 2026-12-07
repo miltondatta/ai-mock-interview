@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { currentUser } from "@clerk/nextjs/server";
 import { ConvexHttpClient } from "convex/browser";
 import { api } from "@/convex/_generated/api";
+import { requireFeature, resolveUserEntitlements } from "@/lib/entitlements";
 import type { Id } from "@/convex/_generated/dataModel";
 import { discoverTaskLearningResources } from "@/utils/studyPlanner/resourceDiscovery";
 
@@ -35,6 +36,11 @@ export async function POST(req: NextRequest) {
         taskId,
     });
     if (!details) return NextResponse.json({ error: "This task could not be found." }, { status: 404 });
+
+    // Plan entitlement (M7, lib/entitlements.ts) - checked before the daily
+    // rate limit so a plan without this feature doesn't consume a token.
+    const entitlementDenied = requireFeature(await resolveUserEntitlements(convexClient, user.id, convexUser._id), "study_planner");
+    if (entitlementDenied) return entitlementDenied;
 
     const rateLimit = await convexClient.mutation(api.rateLimit.consumeStudyTaskResources, {
         userId: convexUser._id,
