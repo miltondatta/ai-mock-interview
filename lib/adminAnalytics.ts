@@ -289,9 +289,14 @@ export async function loadUsageAnalytics(token: string, q: AnalyticsQuery, { all
     ["advanced", "Advanced"],
   ] as const;
   const curCollections = cur(sets.qbCollections);
+  const countKey = {
+    beginner: "beginnerCount",
+    intermediate: "intermediateCount",
+    advanced: "advancedCount",
+  } as const;
   const questionBankDistribution = difficulties.map(([id, label]) => ({
     label,
-    count: curCollections.filter((c) => c.d === id).length,
+    count: curCollections.reduce((sum, c) => sum + c[countKey[id]], 0),
   }));
 
   const featureAdoption = [

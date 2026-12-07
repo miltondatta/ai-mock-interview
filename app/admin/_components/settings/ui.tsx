@@ -37,12 +37,12 @@ export function Switch({ checked, onChange, tone = "primary", disabled, label }:
       disabled={disabled}
       onClick={onChange}
       className={cn(
-        "relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+        "inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors disabled:cursor-not-allowed disabled:opacity-50",
         checked ? (tone === "destructive" ? "bg-destructive" : "bg-primary") : "bg-muted",
         FOCUS
       )}
     >
-      <span className={cn("absolute top-0.5 size-5 rounded-full bg-white shadow transition-transform", checked ? "translate-x-5" : "translate-x-0.5")} />
+      <span className={cn("size-5 shrink-0 rounded-full bg-white shadow transition-transform", checked && "translate-x-5")} />
     </button>
   );
 }
