@@ -3,7 +3,7 @@ import { getAdminSession } from "@/lib/adminAuth";
 import AdminLoginForm from "./AdminLoginForm";
 
 export const metadata = {
-  title: "Admin Login · AI Mock Interview",
+  title: "Admin Login · VivaLoops",
 };
 
 export default async function AdminLoginPage() {

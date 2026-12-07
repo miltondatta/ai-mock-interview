@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ShieldCheck, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -40,12 +40,10 @@ export default function AdminLoginForm() {
   return (
     <div className="w-full max-w-sm">
       <div className="mb-6 flex flex-col items-center text-center">
-        <div className="flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-          <ShieldCheck className="size-6" />
-        </div>
+        <img src="/vivaloop-logo.png" alt="VivaLoops" className="h-10 w-auto max-w-[180px] object-contain" />
         <h1 className="mt-4 text-xl font-bold tracking-tight">Admin panel</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Sign in to manage AI Mock Interview
+          Sign in to manage VivaLoops
         </p>
       </div>
 
