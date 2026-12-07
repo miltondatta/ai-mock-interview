@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { clerkClient } from "@clerk/nextjs/server";
 import { api } from "@/convex/_generated/api";
+import { recordUserAudit } from "@/lib/adminAudit";
 import { getAdminSession, getConvexClient } from "@/lib/adminAuth";
 import { clerkErrorMessage, clerkFullName, resolveAdminUser, splitName } from "@/lib/adminUsers";
 
@@ -43,7 +44,15 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       if (status === "Suspended" && !clerk.banned) await client.users.banUser(clerk.id);
       if (status === "Active" && clerk.banned) await client.users.unbanUser(clerk.id);
     } catch (e) {
-      return NextResponse.json({ error: clerkErrorMessage(e, "Unable to update the user in Clerk.") }, { status: 400 });
+      const error = clerkErrorMessage(e, "Unable to update the user in Clerk.");
+      await recordUserAudit(session.token, {
+        action: "User update failed",
+        summary: `Updating ${clerkFullName(clerk) || email} failed in Clerk: ${error}`,
+        result: "Failure",
+        targetId: clerk.id,
+        targetLabel: clerkFullName(clerk) || email,
+      });
+      return NextResponse.json({ error }, { status: 400 });
     }
   } else if (status) {
     return NextResponse.json(
@@ -65,5 +74,19 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     return NextResponse.json({ error: "Unable to save the user's profile. Please try again." }, { status: 500 });
   }
 
+  const changes: { field: string; from?: string; to?: string }[] = [];
+  if (clerk && clerkFullName(clerk) !== fullName) changes.push({ field: "Full name", from: clerkFullName(clerk) || undefined, to: fullName });
+  if (clerk && status && (status === "Suspended") !== Boolean(clerk.banned)) {
+    changes.push({ field: "Status", from: clerk.banned ? "Suspended" : "Active", to: status });
+  }
+  if (phone !== undefined) changes.push({ field: "Phone", to: phone ? "Updated" : "Cleared" });
+  await recordUserAudit(session.token, {
+    action: "User updated",
+    summary: `Updated user ${fullName}.`,
+    result: "Success",
+    targetId: clerk?.id ?? id,
+    targetLabel: fullName,
+    changes,
+  });
   return NextResponse.json({ ok: true, id: clerk?.id ?? id });
 }

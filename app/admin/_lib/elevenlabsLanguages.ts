@@ -82,3 +82,14 @@ export const ELEVENLABS_LANGUAGES: ElevenLabsLanguage[] = [
   { code: "ur", label: "Urdu (اردو)", flag: "🇵🇰" },
   { code: "cy", label: "Welsh (Cymraeg)", flag: "🇬🇧" },
 ];
+
+// M10 Language Management: languages ElevenLabs lists only for Eleven v3
+// (everything after the "Eleven v3 additions" marker above, starting with
+// Afrikaans). Voice support for these depends on the agent's voice model.
+const FIRST_V3_ONLY_INDEX = ELEVENLABS_LANGUAGES.findIndex((l) => l.code === "af");
+
+export function elevenLabsVoiceTier(code: string): "multilingual" | "v3-only" | "not-listed" {
+  const i = ELEVENLABS_LANGUAGES.findIndex((l) => l.code === code);
+  if (i < 0) return "not-listed";
+  return FIRST_V3_ONLY_INDEX >= 0 && i >= FIRST_V3_ONLY_INDEX ? "v3-only" : "multilingual";
+}

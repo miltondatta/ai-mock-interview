@@ -10,13 +10,10 @@ import {
   Headset,
   Settings,
   CircleUserRound,
-  KeyRound,
-  SlidersHorizontal,
-  Languages,
-  ListChecks,
-  Target,
+  Activity,
 } from "lucide-react";
 import type { ElementType } from "react";
+import { findSettingsSectionByPath } from "./settings/sections";
 
 // Single source of truth for the admin navigation (M1 - approved MagicPath
 // "Admin Sidebar" design). Used by the sidebar, the header breadcrumb and the
@@ -75,25 +72,16 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     items: [
       { name: "Activity & Audit Logs", path: "/admin/audit-logs", icon: ScrollText },
       { name: "Support Management", path: "/admin/support", icon: Headset },
+      { name: "System Health", path: "/admin/system-health", icon: Activity },
     ],
   },
   {
     label: "CONFIGURATION",
     title: "Configuration",
     items: [
-      {
-        name: "Settings",
-        path: "/admin/settings",
-        icon: Settings,
-        // Existing settings sub-pages, kept reachable exactly as before.
-        children: [
-          { name: "Change Password", path: "/admin/settings/change-password", icon: KeyRound },
-          { name: "General Settings", path: "/admin/settings/general", icon: SlidersHorizontal },
-          { name: "Languages", path: "/admin/settings/language", icon: Languages },
-          { name: "Interview Modes", path: "/admin/settings/interview-modes", icon: ListChecks },
-          { name: "Job Matching", path: "/admin/settings/job-matching", icon: Target },
-        ],
-      },
+      // M10: the 11 settings sections are navigated inside the Settings page
+      // (approved SettingsNav), so the sidebar shows a single item.
+      { name: "Settings", path: "/admin/settings", icon: Settings },
     ],
   },
   {
@@ -102,27 +90,6 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     items: [{ name: "My Profile", path: "/admin/profile", icon: CircleUserRound }],
   },
 ];
-
-// Modules that appear in the navigation but are delivered in later
-// milestones. They resolve to a placeholder screen (app/admin/(protected)/[module]).
-export const PLACEHOLDER_MODULES: Record<string, { milestone: string; description: string }> = {
-  analytics: {
-    milestone: "a later milestone",
-    description: "Detailed usage and analytics reports.",
-  },
-  "audit-logs": {
-    milestone: "a later milestone",
-    description: "Searchable activity and audit log of administrative actions.",
-  },
-  support: {
-    milestone: "a later milestone",
-    description: "Support ticket queue and customer conversations.",
-  },
-  profile: {
-    milestone: "a later milestone",
-    description: "Your administrator profile details.",
-  },
-};
 
 export function isNavPathActive(pathname: string | null, path: string) {
   if (!pathname) return false;
@@ -220,6 +187,36 @@ export function getAdminBreadcrumb(pathname: string | null, dynamicLabel?: strin
         const rest = pathname.slice("/admin/billing".length).split("/").filter(Boolean);
         trail.push({ label: item.name, href: item.path });
         trail.push({ label: rest[0] === "enterprise" ? "Enterprise Contracts & Billing" : "Subscription Management" });
+        return trail;
+      }
+
+      // Settings sections (M10): Admin › Configuration › Settings › <section>.
+      if (item.path === "/admin/settings") {
+        const section = findSettingsSectionByPath(pathname);
+        trail.push(section ? { label: item.name, href: "/admin/settings/general" } : { label: item.name });
+        if (section) trail.push({ label: section.name });
+        return trail;
+      }
+
+      // My Profile (M10): Admin › Account › My Profile › Change Password.
+      if (item.path === "/admin/profile" && pathname?.startsWith("/admin/profile/change-password")) {
+        trail.push({ label: item.name, href: item.path }, { label: "Change Password" });
+        return trail;
+      }
+
+      // Platform Management screens (M9).
+      if (item.path === "/admin/analytics") {
+        trail.push({ label: item.name, href: item.path }, { label: "Usage Analytics" });
+        return trail;
+      }
+      if (item.path === "/admin/support" && pathname) {
+        const rest = pathname.slice("/admin/support".length).split("/").filter(Boolean);
+        trail.push({ label: item.name, href: item.path });
+        trail.push({ label: rest[0] ? dynamicLabel || "Ticket Details" : "Support Directory" });
+        return trail;
+      }
+      if (item.path === "/admin/system-health") {
+        trail.push({ label: "System Health Overview" });
         return trail;
       }
 

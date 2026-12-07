@@ -2,6 +2,25 @@ import { mutation, query, QueryCtx, MutationCtx } from "./_generated/server";
 import { ConvexError, v } from "convex/values";
 import { Doc, Id } from "./_generated/dataModel";
 import { deleteOrganizationRoleAssignments, requireAnyPermission, requirePermission } from "./adminRbac";
+import { diffChanges, recordAudit } from "./auditLog";
+
+// Organization fields compared for audit events (M9).
+const ORG_AUDIT_FIELDS: [string, string][] = [
+  ["name", "Name"],
+  ["code", "Code"],
+  ["type", "Type"],
+  ["status", "Status"],
+  ["description", "Description"],
+  ["website", "Website"],
+  ["contactName", "Contact name"],
+  ["contactEmail", "Contact email"],
+  ["contactPhone", "Contact phone"],
+  ["addressLine", "Address"],
+  ["city", "City"],
+  ["state", "State"],
+  ["country", "Country"],
+  ["postalCode", "Postal code"],
+];
 
 // Organization management (M4): organizations, departments, teams and
 // organization membership. Every function requires a live admin panel
@@ -274,7 +293,7 @@ export const AdminCreateOrganization = mutation({
     await assertNameNotDuplicate(ctx, data.nameLower, Boolean(args.allowDuplicateName));
     if (args.logoStorageId) await acceptLogo(ctx, args.logoStorageId);
     const now = Date.now();
-    return await ctx.db.insert("OrganizationTable", {
+    const orgId = await ctx.db.insert("OrganizationTable", {
       ...data,
       logoStorageId: args.logoStorageId,
       createdBy: args.createdBy,
@@ -282,6 +301,16 @@ export const AdminCreateOrganization = mutation({
       updatedAt: now,
       archivedAt: data.status === "Archived" ? now : undefined,
     });
+    await recordAudit(ctx, {
+      module: "Organization Management",
+      action: "Organization created",
+      summary: `Created organization ${data.name} (${data.code}) with status ${data.status}.`,
+      targetType: "organization",
+      targetId: orgId,
+      targetLabel: data.name,
+      organizationId: orgId,
+    });
+    return orgId;
   },
 });
 
@@ -318,6 +347,20 @@ export const AdminUpdateOrganization = mutation({
       updatedAt: now,
       archivedAt: data.status === "Archived" ? (org.archivedAt ?? now) : undefined,
     });
+    const changes = diffChanges(org, { ...org, ...data }, ORG_AUDIT_FIELDS);
+    if (logoStorageId !== org.logoStorageId) changes.push({ field: "Logo", from: org.logoStorageId ? "Set" : null, to: logoStorageId ? "Set" : null });
+    if (changes.length > 0) {
+      await recordAudit(ctx, {
+        module: "Organization Management",
+        action: "Organization updated",
+        summary: `Updated ${changes.map((c) => c.field).join(", ")} for ${data.name}.`,
+        targetType: "organization",
+        targetId: org._id,
+        targetLabel: data.name,
+        organizationId: org._id,
+        changes,
+      });
+    }
     return org._id;
   },
 });
@@ -357,6 +400,16 @@ export const AdminSetOrganizationStatus = mutation({
         status,
         updatedAt: now,
         archivedAt: status === "Archived" ? now : undefined,
+      });
+      await recordAudit(ctx, {
+        module: "Organization Management",
+        action: `Organization ${args.action === "restore" ? "restored" : args.action === "activate" ? "activated" : args.action === "suspend" ? "suspended" : "archived"}`,
+        summary: `${org.name}: status ${org.status} → ${status}.`,
+        targetType: "organization",
+        targetId: org._id,
+        targetLabel: org.name,
+        organizationId: org._id,
+        changes: [{ field: "Status", from: org.status, to: status }],
       });
       updated++;
     }
@@ -472,13 +525,24 @@ export const AdminCreateDepartment = mutation({
     }
     if (args.managerUserId) await assertMemberOf(ctx, org._id, args.managerUserId);
     const now = Date.now();
-    return await ctx.db.insert("OrganizationDepartmentTable", {
+    const deptId = await ctx.db.insert("OrganizationDepartmentTable", {
       organizationId: org._id,
       name,
       managerUserId: args.managerUserId,
       createdAt: now,
       updatedAt: now,
     });
+    await recordAudit(ctx, {
+      module: "Organization Management",
+      action: "Department created",
+      summary: `Created department ${name} in ${org.name}.`,
+      targetType: "department",
+      targetId: deptId,
+      targetLabel: `${name} · ${org.name}`,
+      organizationId: org._id,
+      changes: args.managerUserId ? [{ field: "Manager", from: null, to: await userName(ctx, args.managerUserId) }] : undefined,
+    });
+    return deptId;
   },
 });
 
@@ -511,6 +575,24 @@ export const AdminUpdateDepartment = mutation({
       patch.managerUserId = args.managerUserId ?? undefined;
     }
     await ctx.db.patch(dept._id, patch);
+    const deptChanges = [
+      ...(patch.name !== undefined && patch.name !== dept.name ? [{ field: "Name", from: dept.name, to: patch.name }] : []),
+      ...(args.managerUserId !== undefined && (args.managerUserId ?? undefined) !== dept.managerUserId
+        ? [{ field: "Manager", from: await userName(ctx, dept.managerUserId), to: await userName(ctx, args.managerUserId ?? undefined) }]
+        : []),
+    ];
+    if (deptChanges.length > 0) {
+      await recordAudit(ctx, {
+        module: "Organization Management",
+        action: "Department updated",
+        summary: `Updated department ${patch.name ?? dept.name}.`,
+        targetType: "department",
+        targetId: dept._id,
+        targetLabel: patch.name ?? dept.name,
+        organizationId: dept.organizationId,
+        changes: deptChanges,
+      });
+    }
     return dept._id;
   },
 });
@@ -535,6 +617,15 @@ export const AdminDeleteDepartment = mutation({
     for (const m of members) await ctx.db.patch(m._id, { departmentId: undefined, teamId: undefined, updatedAt: now });
     for (const t of teams) await ctx.db.delete(t._id);
     await ctx.db.delete(dept._id);
+    await recordAudit(ctx, {
+      module: "Organization Management",
+      action: "Department deleted",
+      summary: `Deleted department ${dept.name} with ${teams.length} team(s); ${members.length} member(s) unassigned from it.`,
+      targetType: "department",
+      targetId: dept._id,
+      targetLabel: dept.name,
+      organizationId: dept.organizationId,
+    });
     return { members: members.length, teams: teams.length };
   },
 });
@@ -561,7 +652,7 @@ export const AdminCreateTeam = mutation({
     }
     if (args.leadUserId) await assertMemberOf(ctx, dept.organizationId, args.leadUserId);
     const now = Date.now();
-    return await ctx.db.insert("OrganizationTeamTable", {
+    const teamId = await ctx.db.insert("OrganizationTeamTable", {
       organizationId: dept.organizationId,
       departmentId: dept._id,
       name,
@@ -569,6 +660,17 @@ export const AdminCreateTeam = mutation({
       createdAt: now,
       updatedAt: now,
     });
+    await recordAudit(ctx, {
+      module: "Organization Management",
+      action: "Team created",
+      summary: `Created team ${name} in department ${dept.name}.`,
+      targetType: "team",
+      targetId: teamId,
+      targetLabel: `${name} · ${dept.name}`,
+      organizationId: dept.organizationId,
+      changes: args.leadUserId ? [{ field: "Team lead", from: null, to: await userName(ctx, args.leadUserId) }] : undefined,
+    });
+    return teamId;
   },
 });
 
@@ -594,6 +696,24 @@ export const AdminUpdateTeam = mutation({
       patch.leadUserId = args.leadUserId ?? undefined;
     }
     await ctx.db.patch(team._id, patch);
+    const teamChanges = [
+      ...(patch.name !== undefined && patch.name !== team.name ? [{ field: "Name", from: team.name, to: patch.name }] : []),
+      ...(args.leadUserId !== undefined && (args.leadUserId ?? undefined) !== team.leadUserId
+        ? [{ field: "Team lead", from: await userName(ctx, team.leadUserId), to: await userName(ctx, args.leadUserId ?? undefined) }]
+        : []),
+    ];
+    if (teamChanges.length > 0) {
+      await recordAudit(ctx, {
+        module: "Organization Management",
+        action: "Team updated",
+        summary: `Updated team ${patch.name ?? team.name}.`,
+        targetType: "team",
+        targetId: team._id,
+        targetLabel: patch.name ?? team.name,
+        organizationId: team.organizationId,
+        changes: teamChanges,
+      });
+    }
     return team._id;
   },
 });
@@ -611,6 +731,15 @@ export const AdminDeleteTeam = mutation({
     const now = Date.now();
     for (const m of members) await ctx.db.patch(m._id, { teamId: undefined, updatedAt: now });
     await ctx.db.delete(team._id);
+    await recordAudit(ctx, {
+      module: "Organization Management",
+      action: "Team deleted",
+      summary: `Deleted team ${team.name}; ${members.length} member(s) unassigned from it.`,
+      targetType: "team",
+      targetId: team._id,
+      targetLabel: team.name,
+      organizationId: team.organizationId,
+    });
     return { members: members.length };
   },
 });
@@ -719,6 +848,7 @@ export const AdminAddOrganizationMembers = mutation({
     const now = Date.now();
     let added = 0;
     const skipped: string[] = [];
+    const addedNames: string[] = [];
     for (const userId of args.userIds.slice(0, 200)) {
       const user = await ctx.db.get(userId);
       if (!user) continue;
@@ -739,7 +869,20 @@ export const AdminAddOrganizationMembers = mutation({
         createdAt: now,
         updatedAt: now,
       });
+      addedNames.push(user.name || user.email);
       added++;
+    }
+    if (added > 0) {
+      await recordAudit(ctx, {
+        module: "Organization Management",
+        action: added === 1 ? "Member added" : "Members added",
+        summary: `Added ${added} member(s) to ${org.name}: ${addedNames.slice(0, 10).join(", ")}${addedNames.length > 10 ? "…" : ""}.`,
+        targetType: "organization",
+        targetId: org._id,
+        targetLabel: org.name,
+        organizationId: org._id,
+        metadata: skipped.length ? [{ label: "Skipped (already in an organization)", value: String(skipped.length) }] : undefined,
+      });
     }
     return { added, skipped };
   },
@@ -761,6 +904,24 @@ export const AdminUpdateOrganizationMember = mutation({
     }
     const placement = await assertPlacement(ctx, member.organizationId, args.departmentId, args.teamId);
     await ctx.db.patch(member._id, { ...placement, updatedAt: Date.now() });
+    if (placement.departmentId !== member.departmentId || placement.teamId !== member.teamId) {
+      const label = async (id: Id<"OrganizationDepartmentTable"> | Id<"OrganizationTeamTable"> | undefined) =>
+        id ? ((await ctx.db.get(id))?.name ?? null) : null;
+      const memberUser = await ctx.db.get(member.userId);
+      await recordAudit(ctx, {
+        module: "Organization Management",
+        action: "Member placement changed",
+        summary: `Changed department/team for ${memberUser ? memberUser.name || memberUser.email : "a member"}.`,
+        targetType: "member",
+        targetId: member._id,
+        targetLabel: memberUser ? memberUser.name || memberUser.email : "Member",
+        organizationId: member.organizationId,
+        changes: [
+          { field: "Department", from: await label(member.departmentId), to: await label(placement.departmentId) },
+          { field: "Team", from: await label(member.teamId), to: await label(placement.teamId) },
+        ].filter((c) => c.from !== c.to),
+      });
+    }
     return member._id;
   },
 });
@@ -778,9 +939,12 @@ export const AdminRemoveOrganizationMembers = mutation({
     await requirePermission(ctx, args.token, "organization_members.delete", args.organizationId);
     let removed = 0;
     const now = Date.now();
+    const removedNames: string[] = [];
     for (const id of args.memberIds.slice(0, 200)) {
       const m = await ctx.db.get(id);
       if (!m || m.organizationId !== args.organizationId) continue;
+      const removedUser = await ctx.db.get(m.userId);
+      removedNames.push(removedUser ? removedUser.name || removedUser.email : "Unknown user");
       const depts = await ctx.db
         .query("OrganizationDepartmentTable")
         .withIndex("by_org", (q) => q.eq("organizationId", m.organizationId))
@@ -812,6 +976,19 @@ export const AdminRemoveOrganizationMembers = mutation({
       await deleteOrganizationRoleAssignments(ctx, m.userId, m.organizationId);
       await ctx.db.delete(m._id);
       removed++;
+    }
+    if (removed > 0) {
+      const orgRow = ctx.db.normalizeId("OrganizationTable", args.organizationId);
+      const org = orgRow ? await ctx.db.get(orgRow) : null;
+      await recordAudit(ctx, {
+        module: "Organization Management",
+        action: removed === 1 ? "Member removed" : "Members removed",
+        summary: `Removed ${removed} member(s) from ${org?.name ?? "the organization"}: ${removedNames.slice(0, 10).join(", ")}${removedNames.length > 10 ? "…" : ""}. Their organization role assignments were removed.`,
+        targetType: "organization",
+        targetId: args.organizationId,
+        targetLabel: org?.name ?? "Organization",
+        organizationId: orgRow ?? undefined,
+      });
     }
     return { removed };
   },

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { clerkClient } from "@clerk/nextjs/server";
 import { api } from "@/convex/_generated/api";
+import { recordUserAudit } from "@/lib/adminAudit";
 import { getAdminSession, getConvexClient } from "@/lib/adminAuth";
 import {
   clerkErrorMessage,
@@ -83,10 +84,14 @@ export async function POST(req: NextRequest) {
       banned: status === "Suspended",
     });
   } catch (e) {
-    return NextResponse.json(
-      { error: clerkErrorMessage(e, "Unable to create the user in Clerk.") },
-      { status: 400 }
-    );
+    const error = clerkErrorMessage(e, "Unable to create the user in Clerk.");
+    await recordUserAudit(session.token, {
+      action: "User creation failed",
+      summary: `Creating ${fullName} failed in Clerk: ${error}`,
+      result: "Failure",
+      targetLabel: fullName,
+    });
+    return NextResponse.json({ error }, { status: 400 });
   }
 
   try {
@@ -99,6 +104,14 @@ export async function POST(req: NextRequest) {
     });
   } catch (e) {
     console.error("Admin create: Convex record failed:", e instanceof Error ? e.message : e);
+    await recordUserAudit(session.token, {
+      action: "User created",
+      summary: `Created sign-in account for ${fullName} (${status}); saving the profile record failed and will complete on first sign-in.`,
+      result: "Success",
+      targetId: clerkUser.id,
+      targetLabel: fullName,
+      metadata: [{ label: "Sign-in method", value: signInMethod === "password" ? "Temporary password" : "Email" }],
+    });
     return NextResponse.json(
       {
         error:
@@ -109,5 +122,13 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  await recordUserAudit(session.token, {
+    action: "User created",
+    summary: `Created user ${fullName} (${status}).`,
+    result: "Success",
+    targetId: clerkUser.id,
+    targetLabel: fullName,
+    metadata: [{ label: "Sign-in method", value: signInMethod === "password" ? "Temporary password" : "Email" }],
+  });
   return NextResponse.json({ ok: true, id: clerkUser.id });
 }

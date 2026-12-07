@@ -44,14 +44,17 @@ export async function POST(req: NextRequest) {
   }
 
   const token = generateSessionToken();
-  await convex.mutation(api.admin.CreateSession, { token });
+  // The session length comes from Security Settings (M10, max 8 h); the
+  // cookie lives exactly as long as the Convex session.
+  const { expiresAt } = await convex.mutation(api.admin.CreateSession, { token });
+  const maxAge = Math.max(60, Math.min(SESSION_MAX_AGE, Math.round((expiresAt - Date.now()) / 1000)));
 
   (await cookies()).set(ADMIN_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
-    maxAge: SESSION_MAX_AGE,
+    maxAge,
   });
 
   return NextResponse.json({ ok: true, mustChangePassword: credentials.mustChangePassword });

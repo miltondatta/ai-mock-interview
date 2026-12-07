@@ -203,7 +203,20 @@ function NotificationsPanel({
 
 /* ------------------------------ Profile menu ------------------------------ */
 
-function ProfileMenu({ username, onClose }: { username: string; onClose: () => void }) {
+function Avatar({ name, imageUrl, className }: { name: string; imageUrl?: string | null; className: string }) {
+  return (
+    <span className={cn("flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary/10 font-semibold text-primary", className)}>
+      {imageUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={imageUrl} alt="" className="size-full object-cover" />
+      ) : (
+        adminInitials(name)
+      )}
+    </span>
+  );
+}
+
+function ProfileMenu({ username, imageUrl, onClose }: { username: string; imageUrl?: string | null; onClose: () => void }) {
   const { signOut, signingOut } = useAdminSignOut();
   return (
     <div
@@ -212,9 +225,7 @@ function ProfileMenu({ username, onClose }: { username: string; onClose: () => v
       className="absolute right-0 top-full z-50 mt-2 w-64 overflow-hidden rounded-2xl border border-border bg-popover shadow-xl ring-1 ring-black/5"
     >
       <div className="flex items-center gap-3 border-b border-border px-4 py-3.5">
-        <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary">
-          {adminInitials(username)}
-        </div>
+        <Avatar name={username} imageUrl={imageUrl} className="size-10 text-sm" />
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold text-popover-foreground">{username}</p>
           <p className="truncate text-xs text-muted-foreground">Admin panel account</p>
@@ -388,6 +399,7 @@ function GlobalSearch({ onSearch }: { onSearch?: (query: string) => void }) {
 
 interface AdminHeaderProps {
   username: string;
+  imageUrl?: string | null;
   sidebarCollapsed: boolean;
   onToggleSidebar: () => void;
   onOpenMobileNav: () => void;
@@ -395,6 +407,7 @@ interface AdminHeaderProps {
 
 export default function AdminHeader({
   username,
+  imageUrl,
   sidebarCollapsed,
   onToggleSidebar,
   onOpenMobileNav,
@@ -510,15 +523,13 @@ export default function AdminHeader({
                   FOCUS
                 )}
               >
-                <span className="flex size-8 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
-                  {adminInitials(username)}
-                </span>
+                <Avatar name={username} imageUrl={imageUrl} className="size-8 text-xs" />
                 <span className="hidden text-left leading-tight sm:block">
                   <span className="block text-sm font-semibold text-foreground">{username}</span>
                   <span className="block text-[11px] text-muted-foreground">Administrator</span>
                 </span>
               </button>
-              {profileOpen && <ProfileMenu username={username} onClose={() => setProfileOpen(false)} />}
+              {profileOpen && <ProfileMenu username={username} imageUrl={imageUrl} onClose={() => setProfileOpen(false)} />}
             </div>
           </div>
         </div>

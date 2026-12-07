@@ -1,34 +1,34 @@
 import { redirect } from "next/navigation";
 import { api } from "@/convex/_generated/api";
 import { getAdminSession, getConvexClient } from "@/lib/adminAuth";
-import GeneralSettingsForm from "../GeneralSettingsForm";
+import { getBillingSummary } from "@/lib/adminSettings";
+import GeneralSettings from "../../../_components/settings/GeneralSettings";
+import SettingsSection from "../../../_components/settings/SettingsSection";
+import { ConfigLoadError } from "../../../_components/settings/ui";
+import { loadSection } from "../../../_components/settings/load";
+import { getSettingsSection } from "../../../_components/settings/sections";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminGeneralSettingsPage() {
   const session = await getAdminSession();
   if (!session) redirect("/admin/login");
+  const section = getSettingsSection("general");
 
-  const settings = await getConvexClient().query(api.admin.GetSettings, {
-    token: session.token,
+  const loaded = await loadSection(async () => {
+    const [settings, billing] = await Promise.all([
+      getConvexClient().query(api.adminSettings.AdminGetGeneralSettings, { token: session.token }),
+      getBillingSummary(),
+    ]);
+    return { settings, defaultPlan: billing.available ? billing.defaultPlan : null, billingError: billing.available ? null : billing.reason };
   });
 
-  return (
-    <div className="mx-auto max-w-3xl">
-      <div className="mb-6">
-        <p className="text-sm font-medium text-muted-foreground">Settings</p>
-        <h2 className="mt-1 text-2xl font-bold tracking-tight">General Settings</h2>
-      </div>
-
-      <section className="rounded-2xl border border-border bg-card p-6 shadow-sm">
-        <h3 className="text-sm font-semibold">General</h3>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Application-wide preferences.
-        </p>
-        <div className="mt-5">
-          <GeneralSettingsForm settings={settings} />
-        </div>
-      </section>
-    </div>
-  );
+  if (!loaded.ok) {
+    return (
+      <SettingsSection title={section.name} description={section.description} showSaveBar={false}>
+        <ConfigLoadError message={loaded.message} />
+      </SettingsSection>
+    );
+  }
+  return <GeneralSettings {...loaded.data} />;
 }

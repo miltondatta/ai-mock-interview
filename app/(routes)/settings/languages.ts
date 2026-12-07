@@ -23,8 +23,12 @@ export const LANGUAGE_OPTIONS: LanguageOption[] = [
 // has seeded it.
 export function useLanguageOptions(): LanguageOption[] {
   const languages = useQuery(api.Languages.ListLanguages);
-  return languages && languages.length > 0
-    ? languages.map(({ code, label, flag }) => ({ value: code, label, flag }))
+  // Languages deactivated in admin Settings > Language Management (M10) are
+  // treated like removed ones: hidden from pickers, labels still resolve via
+  // findLanguageOption's built-in fallback.
+  const active = languages?.filter((l) => l.active !== false);
+  return active && active.length > 0
+    ? active.map(({ code, label, flag }) => ({ value: code, label, flag }))
     : LANGUAGE_OPTIONS;
 }
 

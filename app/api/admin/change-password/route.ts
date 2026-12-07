@@ -7,7 +7,12 @@ import {
   hashPassword,
   verifyPassword,
 } from "@/lib/adminAuth";
+import { PASSWORD_MAX_LENGTH, passwordRules } from "@/convex/settingsCatalog";
 
+// POST /api/admin/change-password - administrator account (custom admin login,
+// not Clerk). The current password is re-verified, the M10 Security Settings
+// password policy is enforced here (server side), only the PBKDF2 salt + hash
+// reach Convex, and every other admin session is signed out on success.
 export async function POST(req: NextRequest) {
   const session = await getAdminSession();
   if (!session) {
@@ -18,14 +23,26 @@ export async function POST(req: NextRequest) {
   const currentPassword = typeof body?.currentPassword === "string" ? body.currentPassword : "";
   const newPassword = typeof body?.newPassword === "string" ? body.newPassword : "";
 
-  if (newPassword.length < 8) {
-    return NextResponse.json(
-      { error: "New password must be at least 8 characters." },
-      { status: 400 }
-    );
+  if (!currentPassword) {
+    return NextResponse.json({ error: "Enter your current password." }, { status: 400 });
+  }
+  if (newPassword.length > PASSWORD_MAX_LENGTH) {
+    return NextResponse.json({ error: `New password must be ${PASSWORD_MAX_LENGTH} characters or fewer.` }, { status: 400 });
   }
 
   const convex = getConvexClient();
+  const policy = await convex.query(api.adminSettings.GetAdminPasswordPolicy, { token: session.token });
+  const unmet = passwordRules(policy, newPassword).filter((r) => !r.met);
+  if (unmet.length > 0) {
+    return NextResponse.json(
+      { error: "New password does not meet all policy requirements.", unmet: unmet.map((r) => r.label) },
+      { status: 400 }
+    );
+  }
+  if (newPassword === currentPassword) {
+    return NextResponse.json({ error: "New password must be different from your current password." }, { status: 400 });
+  }
+
   const credentials = await convex.query(api.admin.GetAdminCredentials, {
     username: ADMIN_USERNAME,
   });

@@ -13,7 +13,11 @@ export default async function ProtectedAdminLayout({
   }
 
   return (
-    <AdminShell username={session.username} mustChangePassword={session.mustChangePassword}>
+    <AdminShell
+      username={session.displayName || session.username}
+      imageUrl={session.imageUrl}
+      mustChangePassword={session.mustChangePassword}
+    >
       {children}
     </AdminShell>
   );

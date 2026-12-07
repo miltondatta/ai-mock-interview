@@ -25,8 +25,11 @@ import type * as UserSettings from "../UserSettings.js";
 import type * as admin from "../admin.js";
 import type * as adminOrganizations from "../adminOrganizations.js";
 import type * as adminRbac from "../adminRbac.js";
+import type * as adminScope from "../adminScope.js";
 import type * as adminSeats from "../adminSeats.js";
+import type * as adminSettings from "../adminSettings.js";
 import type * as adminUserImports from "../adminUserImports.js";
+import type * as auditLog from "../auditLog.js";
 import type * as billing from "../billing.js";
 import type * as crons from "../crons.js";
 import type * as entitlementCatalog from "../entitlementCatalog.js";
@@ -39,10 +42,15 @@ import type * as jobMatchingConfig from "../jobMatchingConfig.js";
 import type * as jobSyncRunner from "../jobSyncRunner.js";
 import type * as jobSyncShared from "../jobSyncShared.js";
 import type * as jobicy from "../jobicy.js";
+import type * as platformCatalog from "../platformCatalog.js";
 import type * as profileMatchingShared from "../profileMatchingShared.js";
 import type * as rateLimit from "../rateLimit.js";
 import type * as rbacCatalog from "../rbacCatalog.js";
+import type * as settingsCatalog from "../settingsCatalog.js";
 import type * as subscriptionPlans from "../subscriptionPlans.js";
+import type * as support from "../support.js";
+import type * as systemHealth from "../systemHealth.js";
+import type * as usageAnalytics from "../usageAnalytics.js";
 import type * as users from "../users.js";
 
 import type {
@@ -69,8 +77,11 @@ declare const fullApi: ApiFromModules<{
   admin: typeof admin;
   adminOrganizations: typeof adminOrganizations;
   adminRbac: typeof adminRbac;
+  adminScope: typeof adminScope;
   adminSeats: typeof adminSeats;
+  adminSettings: typeof adminSettings;
   adminUserImports: typeof adminUserImports;
+  auditLog: typeof auditLog;
   billing: typeof billing;
   crons: typeof crons;
   entitlementCatalog: typeof entitlementCatalog;
@@ -83,10 +94,15 @@ declare const fullApi: ApiFromModules<{
   jobSyncRunner: typeof jobSyncRunner;
   jobSyncShared: typeof jobSyncShared;
   jobicy: typeof jobicy;
+  platformCatalog: typeof platformCatalog;
   profileMatchingShared: typeof profileMatchingShared;
   rateLimit: typeof rateLimit;
   rbacCatalog: typeof rbacCatalog;
+  settingsCatalog: typeof settingsCatalog;
   subscriptionPlans: typeof subscriptionPlans;
+  support: typeof support;
+  systemHealth: typeof systemHealth;
+  usageAnalytics: typeof usageAnalytics;
   users: typeof users;
 }>;
 

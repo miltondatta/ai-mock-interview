@@ -6,10 +6,39 @@ import {
   PLAN_KEY_RE,
   PLAN_TYPES,
   TARGET_CUSTOMERS,
+  describeEntitlement,
   getEntitlementFeature,
   normalizeEntitlements,
   type EntitlementValue,
 } from "./entitlementCatalog";
+import { diffChanges, recordAudit, type AuditChange } from "./auditLog";
+
+// Per-feature entitlement differences for audit events (M9).
+function entitlementChanges(before: EntitlementValue[], after: EntitlementValue[]): AuditChange[] {
+  const out: AuditChange[] = [];
+  const ids = new Set([...before.map((e) => e.feature), ...after.map((e) => e.feature)]);
+  for (const id of ids) {
+    const b = before.find((e) => e.feature === id);
+    const a = after.find((e) => e.feature === id);
+    if (JSON.stringify(b ?? null) === JSON.stringify(a ?? null)) continue;
+    const f = getEntitlementFeature(id);
+    out.push({
+      field: f?.name ?? id,
+      from: b ? (f ? describeEntitlement(f, b) : JSON.stringify(b)) : null,
+      to: a ? (f ? describeEntitlement(f, a) : JSON.stringify(a)) : null,
+    });
+  }
+  return out;
+}
+
+const PLAN_AUDIT_FIELDS: [string, string][] = [
+  ["name", "Name"],
+  ["description", "Description"],
+  ["status", "Status"],
+  ["planType", "Plan type"],
+  ["targetCustomer", "Target customer"],
+  ["seatLimit", "Seat limit"],
+];
 
 // Subscription plan configuration & feature entitlements (M7).
 //
@@ -134,6 +163,21 @@ export const AdminSaveClerkPlanConfig = mutation({
         createdAt: now,
       });
     }
+    const configChanges = [
+      ...diffChanges(existing ?? {}, data, PLAN_AUDIT_FIELDS),
+      ...entitlementChanges(existing?.entitlements ?? [], entitlements),
+    ];
+    if (configChanges.length > 0) {
+      await recordAudit(ctx, {
+        module: "Plans & Entitlements",
+        action: existing ? "Plan configuration updated" : "Plan configuration created",
+        summary: `Saved the app-side configuration of Clerk plan ${args.planKey}.`,
+        targetType: "plan",
+        targetId: args.planKey,
+        targetLabel: `Plan: ${args.planKey}`,
+        changes: configChanges,
+      });
+    }
     return { planKey: args.planKey };
   },
 });
@@ -193,6 +237,15 @@ export const AdminCreateCustomPlan = mutation({
       createdAt: now,
       updatedAt: now,
     });
+    await recordAudit(ctx, {
+      module: "Plans & Entitlements",
+      action: "Custom plan created",
+      summary: `Created custom plan ${name} (${planKey}), ${args.status}.`,
+      targetType: "plan",
+      targetId: planKey,
+      targetLabel: `Plan: ${name}`,
+      changes: entitlementChanges([], entitlements),
+    });
     return { planKey };
   },
 });
@@ -210,7 +263,7 @@ export const AdminUpdateCustomPlan = mutation({
       throw new ConvexError({ code: "FORBIDDEN", message: "You can't change a plan's status." });
     }
     const entitlements = validateEntitlements(args.entitlements);
-    await ctx.db.patch(row._id, {
+    const next = {
       name,
       description,
       status: args.status,
@@ -218,9 +271,20 @@ export const AdminUpdateCustomPlan = mutation({
       targetCustomer: args.targetCustomer,
       seatLimit: args.seatLimit ?? undefined,
       entitlements,
-      updatedBy: args.actor.slice(0, 120),
-      updatedAt: Date.now(),
-    });
+    };
+    await ctx.db.patch(row._id, { ...next, updatedBy: args.actor.slice(0, 120), updatedAt: Date.now() });
+    const planChanges = [...diffChanges(row, next, PLAN_AUDIT_FIELDS), ...entitlementChanges(row.entitlements, entitlements)];
+    if (planChanges.length > 0) {
+      await recordAudit(ctx, {
+        module: "Plans & Entitlements",
+        action: "Custom plan updated",
+        summary: `Updated custom plan ${name}.`,
+        targetType: "plan",
+        targetId: row.planKey,
+        targetLabel: `Plan: ${name}`,
+        changes: planChanges,
+      });
+    }
     return { planKey: row.planKey };
   },
 });
@@ -237,6 +301,17 @@ export const AdminSetCustomPlanStatus = mutation({
       throw new ConvexError({ code: "VALIDATION", message: "Clerk plans are activated and hidden in the Clerk Dashboard, not here." });
     }
     await ctx.db.patch(row._id, { status: args.status, updatedBy: args.actor.slice(0, 120), updatedAt: Date.now() });
+    if (row.status !== args.status) {
+      await recordAudit(ctx, {
+        module: "Plans & Entitlements",
+        action: args.status === "Active" ? "Custom plan activated" : "Custom plan disabled",
+        summary: `Custom plan ${row.name ?? row.planKey} is now ${args.status}.`,
+        targetType: "plan",
+        targetId: row.planKey,
+        targetLabel: `Plan: ${row.name ?? row.planKey}`,
+        changes: [{ field: "Status", from: row.status ?? null, to: args.status }],
+      });
+    }
     return { changed: row.status !== args.status };
   },
 });
@@ -257,6 +332,14 @@ export const AdminDeleteCustomPlan = mutation({
       throw new ConvexError({ code: "VALIDATION", message: "Disable the plan before deleting it." });
     }
     await ctx.db.delete(row._id);
+    await recordAudit(ctx, {
+      module: "Plans & Entitlements",
+      action: "Custom plan deleted",
+      summary: `Deleted disabled custom plan ${row.name ?? row.planKey}.`,
+      targetType: "plan",
+      targetId: row.planKey,
+      targetLabel: `Plan: ${row.name ?? row.planKey}`,
+    });
     return { deleted: true };
   },
 });
@@ -285,6 +368,18 @@ export const AdminSaveEntitlementMatrix = mutation({
     for (const item of args.plans.slice(0, 50)) {
       const entitlements = validateEntitlements(item.entitlements);
       const row = await findByKey(ctx, item.planKey);
+      const matrixChanges = entitlementChanges(row?.entitlements ?? [], entitlements);
+      if (matrixChanges.length > 0) {
+        await recordAudit(ctx, {
+          module: "Plans & Entitlements",
+          action: "Entitlements updated",
+          summary: `Updated entitlements of plan ${row?.name ?? item.planKey} from the Feature Entitlement Matrix.`,
+          targetType: "plan",
+          targetId: item.planKey,
+          targetLabel: `Plan: ${row?.name ?? item.planKey}`,
+          changes: matrixChanges,
+        });
+      }
       if (row) {
         await ctx.db.patch(row._id, { entitlements, updatedBy: args.actor.slice(0, 120), updatedAt: now });
       } else {

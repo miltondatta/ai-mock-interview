@@ -25,6 +25,9 @@ export const INTERVIEW_MODES = [
 export interface InterviewModeOption {
   value: string
   label: string
+  // Admin Settings > Interview Modes (M10). false = hidden from this picker
+  // only; labels for existing interviews still resolve.
+  active?: boolean
 }
 
 // Interview Modes are managed from the admin panel (Settings > Interview
@@ -42,7 +45,7 @@ export interface InterviewModeOption {
 export function useInterviewModes(): InterviewModeOption[] {
   const modes = useQuery(api.InterviewModes.ListInterviewModes)
   return modes && modes.length > 0
-    ? modes.map(({ value, label }: { value: string; label: string }) => ({ value, label }))
+    ? modes.map(({ value, label, active }: { value: string; label: string; active?: boolean }) => ({ value, label, active }))
     : INTERVIEW_MODES
 }
 
@@ -121,7 +124,7 @@ function InterviewOptions({ mode, level, qno, onHandleInputChange }: InterviewOp
           Interview Modes
         </label>
         <div className="mt-2.5 flex flex-wrap gap-2">
-          {interviewModes.map((option) => (
+          {interviewModes.filter((option) => option.active !== false || option.value === mode).map((option) => (
             <OptionPill
               key={option.value}
               selected={mode === option.value}

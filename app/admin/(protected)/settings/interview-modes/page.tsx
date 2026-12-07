@@ -1,38 +1,36 @@
 import { redirect } from "next/navigation";
 import { api } from "@/convex/_generated/api";
 import { getAdminSession, getConvexClient } from "@/lib/adminAuth";
-import InterviewModesManager from "../InterviewModesManager";
+import InterviewModes from "../../../_components/settings/InterviewModes";
+import SettingsSection from "../../../_components/settings/SettingsSection";
+import { ConfigLoadError } from "../../../_components/settings/ui";
+import { loadSection } from "../../../_components/settings/load";
+import { getSettingsSection } from "../../../_components/settings/sections";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminInterviewModesPage() {
   const session = await getAdminSession();
   if (!session) redirect("/admin/login");
+  const section = getSettingsSection("interview-modes");
 
-  const convex = getConvexClient();
-  // First visit seeds the interview modes the app shipped with.
-  let interviewModes = await convex.query(api.InterviewModes.ListInterviewModes, {});
-  if (interviewModes.length === 0) {
-    await convex.mutation(api.admin.SeedDefaultInterviewModes, { token: session.token });
-    interviewModes = await convex.query(api.InterviewModes.ListInterviewModes, {});
+  const loaded = await loadSection(async () => {
+    const convex = getConvexClient();
+    let modes = await convex.query(api.adminSettings.AdminListInterviewModes, { token: session.token });
+    // First visit seeds the interview modes the app shipped with (unchanged behaviour).
+    if (modes.length === 0) {
+      await convex.mutation(api.admin.SeedDefaultInterviewModes, { token: session.token });
+      modes = await convex.query(api.adminSettings.AdminListInterviewModes, { token: session.token });
+    }
+    return modes;
+  });
+
+  if (!loaded.ok) {
+    return (
+      <SettingsSection title={section.name} description={section.description} showSaveBar={false}>
+        <ConfigLoadError message={loaded.message} />
+      </SettingsSection>
+    );
   }
-
-  return (
-    <div className="mx-auto max-w-3xl">
-      <div className="mb-6">
-        <p className="text-sm font-medium text-muted-foreground">Settings</p>
-        <h2 className="mt-1 text-2xl font-bold tracking-tight">Interview Modes</h2>
-      </div>
-
-      <section className="rounded-2xl border border-border bg-card p-6 shadow-sm">
-        <h3 className="text-sm font-semibold">Interview Preferences</h3>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Interview Modes offered on Create Interview and in users&apos; Interview Preferences.
-        </p>
-        <div className="mt-5">
-          <InterviewModesManager modes={interviewModes} />
-        </div>
-      </section>
-    </div>
-  );
+  return <InterviewModes modes={loaded.data} />;
 }

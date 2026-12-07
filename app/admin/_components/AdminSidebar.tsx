@@ -160,7 +160,7 @@ function NavGroups({
   );
 }
 
-function AccountFooter({ collapsed, username }: { collapsed: boolean; username: string }) {
+function AccountFooter({ collapsed, username, imageUrl }: { collapsed: boolean; username: string; imageUrl?: string | null }) {
   const { signOut, signingOut } = useAdminSignOut();
   return (
     <div
@@ -171,9 +171,14 @@ function AccountFooter({ collapsed, username }: { collapsed: boolean; username: 
     >
       <div
         title={collapsed ? username : undefined}
-        className="flex size-9 shrink-0 items-center justify-center rounded-full bg-sidebar-accent text-xs font-semibold text-sidebar-accent-foreground ring-2 ring-sidebar-border"
+        className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-sidebar-accent text-xs font-semibold text-sidebar-accent-foreground ring-2 ring-sidebar-border"
       >
-        {adminInitials(username)}
+        {imageUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={imageUrl} alt="" className="size-full object-cover" />
+        ) : (
+          adminInitials(username)
+        )}
       </div>
       {!collapsed && (
         <div className="min-w-0 flex-1">
@@ -202,12 +207,13 @@ function AccountFooter({ collapsed, username }: { collapsed: boolean; username: 
 
 interface AdminSidebarProps {
   username: string;
+  imageUrl?: string | null;
   collapsed: boolean;
   mobileOpen: boolean;
   onCloseMobile: () => void;
 }
 
-export default function AdminSidebar({ username, collapsed, mobileOpen, onCloseMobile }: AdminSidebarProps) {
+export default function AdminSidebar({ username, imageUrl, collapsed, mobileOpen, onCloseMobile }: AdminSidebarProps) {
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set());
 
   const toggleGroup = (label: string) => {
@@ -230,7 +236,7 @@ export default function AdminSidebar({ username, collapsed, mobileOpen, onCloseM
       >
         <Brand collapsed={collapsed} />
         <NavGroups collapsed={collapsed} collapsedGroups={collapsedGroups} onToggleGroup={toggleGroup} />
-        <AccountFooter collapsed={collapsed} username={username} />
+        <AccountFooter collapsed={collapsed} username={username} imageUrl={imageUrl} />
       </aside>
 
       {/* Mobile / tablet drawer */}
@@ -267,7 +273,7 @@ export default function AdminSidebar({ username, collapsed, mobileOpen, onCloseM
               onToggleGroup={toggleGroup}
               onNavigate={onCloseMobile}
             />
-            <AccountFooter collapsed={false} username={username} />
+            <AccountFooter collapsed={false} username={username} imageUrl={imageUrl} />
           </aside>
         </div>
       )}

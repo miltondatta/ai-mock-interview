@@ -1,11 +1,20 @@
 import { internalMutation, mutation, query, QueryCtx, MutationCtx } from "./_generated/server";
 import { v } from "convex/values";
 import { Id } from "./_generated/dataModel";
+import { auditValue, recordAudit, type AuditChange } from "./auditLog";
+import { readSecuritySettings, SECURITY_KEYS } from "./settingsCatalog";
 
 // Password hashing lives in the Next.js API routes (Node `crypto`). Convex only
 // stores/reads the resulting salt + digest and mints opaque session tokens.
 
-const SESSION_TTL_MS = 8 * 60 * 60 * 1000; // 8 hours
+const SESSION_TTL_MS = 8 * 60 * 60 * 1000; // 8 hours (default; M10 Security Settings may shorten it)
+
+// M10 Security Settings for the admin login, read from AdminSettingsTable.
+async function getAdminSecuritySettings(ctx: QueryCtx | MutationCtx) {
+  const keys = Object.values(SECURITY_KEYS) as string[];
+  const rows = await ctx.db.query("AdminSettingsTable").collect();
+  return readSecuritySettings(Object.fromEntries(rows.filter((r) => keys.includes(r.key)).map((r) => [r.key, r.value])));
+}
 
 async function findSession(ctx: QueryCtx | MutationCtx, token: string) {
   const rows = await ctx.db
@@ -81,11 +90,28 @@ export const UpdateAdminPassword = mutation({
     await requireSession(ctx, args.token);
     const admin = await getAdmin(ctx);
     if (!admin) throw new Error("Admin not found");
+    const now = Date.now();
     await ctx.db.patch(admin._id, {
       passwordHash: args.passwordHash,
       passwordSalt: args.passwordSalt,
       mustChangePassword: false,
-      updatedAt: Date.now(),
+      updatedAt: now,
+      passwordChangedAt: now,
+    });
+    // M10: a password change signs out every other admin session; the session
+    // that made the change stays signed in.
+    const sessions = await ctx.db.query("AdminSessionTable").collect();
+    const others = sessions.filter((s) => s.token !== args.token);
+    await Promise.all(others.map((s) => ctx.db.delete(s._id)));
+    await recordAudit(ctx, {
+      module: "Administrator Account",
+      action: "Password changed",
+      summary:
+        others.length > 0
+          ? `Administrator password changed; ${others.length} other session${others.length === 1 ? "" : "s"} signed out.`
+          : "Administrator password changed.",
+      targetType: "admin_account",
+      targetLabel: admin.username,
     });
   },
 });
@@ -101,12 +127,22 @@ export const CreateSession = mutation({
       .collect();
     await Promise.all(stale.map((s) => ctx.db.delete(s._id)));
 
+    // M10 Security Settings: session length (1-8 h, default 8 h) and the
+    // optional concurrent-session limit (oldest live sessions are ended).
+    const security = await getAdminSecuritySettings(ctx);
+    const ttl = Math.min(security.sessionHours * 60 * 60 * 1000, SESSION_TTL_MS);
     await ctx.db.insert("AdminSessionTable", {
       token: args.token,
       createdAt: now,
-      expiresAt: now + SESSION_TTL_MS,
+      expiresAt: now + ttl,
     });
-    return { expiresAt: now + SESSION_TTL_MS };
+    if (security.maxSessions !== null) {
+      const live = (await ctx.db.query("AdminSessionTable").collect())
+        .filter((s) => s.expiresAt >= now)
+        .sort((a, b) => b.createdAt - a.createdAt);
+      await Promise.all(live.slice(security.maxSessions).map((s) => ctx.db.delete(s._id)));
+    }
+    return { expiresAt: now + ttl };
   },
 });
 
@@ -131,6 +167,9 @@ export const VerifySession = query({
     return {
       username: admin?.username ?? "admin",
       mustChangePassword: admin?.mustChangePassword ?? false,
+      // M10 My Profile - shown in the admin header and sidebar.
+      displayName: admin?.displayName ?? null,
+      imageUrl: admin?.imageStorageId ? await ctx.storage.getUrl(admin.imageStorageId) : null,
     };
   },
 });
@@ -706,16 +745,30 @@ export const SaveSettings = mutation({
   handler: async (ctx, args) => {
     await requireSession(ctx, args.token);
     const entries = Object.entries(args.settings ?? {});
+    const settingChanges: AuditChange[] = [];
     for (const [key, value] of entries) {
       const rows = await ctx.db
         .query("AdminSettingsTable")
         .filter((q) => q.eq(q.field("key"), key))
         .collect();
+      const before = auditValue(rows[0]?.value);
+      const after = auditValue(value);
+      if (before !== after) settingChanges.push({ field: key, from: before ?? null, to: after ?? null });
       if (rows[0]) {
         await ctx.db.patch(rows[0]._id, { value });
       } else {
         await ctx.db.insert("AdminSettingsTable", { key, value });
       }
+    }
+    if (settingChanges.length > 0) {
+      await recordAudit(ctx, {
+        module: "System Configuration",
+        action: "General settings updated",
+        summary: `Changed ${settingChanges.map((c) => c.field).join(", ")}.`,
+        targetType: "settings",
+        targetLabel: "General Settings",
+        changes: settingChanges,
+      });
     }
   },
 });
@@ -775,7 +828,7 @@ export const AddLanguage = mutation({
       .filter((q) => q.eq(q.field("code"), args.code))
       .collect();
     if (existing.length > 0) throw new Error("Language already added");
-    return await ctx.db.insert("AdminLanguageTable", {
+    const languageId = await ctx.db.insert("AdminLanguageTable", {
       code: args.code,
       label: args.label,
       flag: args.flag,
@@ -783,6 +836,15 @@ export const AddLanguage = mutation({
       roleFallback: args.roleFallback,
       createdAt: Date.now(),
     });
+    await recordAudit(ctx, {
+      module: "System Configuration",
+      action: "Language added",
+      summary: `Added interview language ${args.label} (${args.code}).`,
+      targetType: "language",
+      targetId: args.code,
+      targetLabel: `Language: ${args.label}`,
+    });
+    return languageId;
   },
 });
 
@@ -795,7 +857,22 @@ export const UpdateLanguageGreeting = mutation({
   },
   handler: async (ctx, args) => {
     await requireSession(ctx, args.token);
+    const language = await ctx.db.get(args.id);
     await ctx.db.patch(args.id, { greeting: args.greeting, roleFallback: args.roleFallback });
+    if (language && (language.greeting !== args.greeting || language.roleFallback !== args.roleFallback)) {
+      await recordAudit(ctx, {
+        module: "System Configuration",
+        action: "Language greeting updated",
+        summary: `Updated the interview greeting for ${language.label} (${language.code}).`,
+        targetType: "language",
+        targetId: language.code,
+        targetLabel: `Language: ${language.label}`,
+        changes: [
+          { field: "Greeting", from: language.greeting ?? null, to: args.greeting || null },
+          { field: "Role fallback", from: language.roleFallback ?? null, to: args.roleFallback || null },
+        ].filter((c) => c.from !== c.to),
+      });
+    }
   },
 });
 
@@ -826,6 +903,14 @@ export const RemoveLanguage = mutation({
     if (!language) return;
     if (language.code === "en") throw new Error("English is the default language");
     await ctx.db.delete(args.id);
+    await recordAudit(ctx, {
+      module: "System Configuration",
+      action: "Language removed",
+      summary: `Removed interview language ${language.label} (${language.code}).`,
+      targetType: "language",
+      targetId: language.code,
+      targetLabel: `Language: ${language.label}`,
+    });
   },
 });
 
@@ -870,12 +955,21 @@ export const AddInterviewMode = mutation({
       throw new Error("Interview mode already exists");
     }
     const sortOrder = modes.reduce((max, m) => Math.max(max, m.sortOrder), -1) + 1;
-    return await ctx.db.insert("InterviewModeTable", {
+    const modeId = await ctx.db.insert("InterviewModeTable", {
       value: args.value,
       label: args.label,
       sortOrder,
       createdAt: Date.now(),
     });
+    await recordAudit(ctx, {
+      module: "System Configuration",
+      action: "Interview mode added",
+      summary: `Added interview mode ${args.label} (${args.value}).`,
+      targetType: "interview_mode",
+      targetId: args.value,
+      targetLabel: `Interview mode: ${args.label}`,
+    });
+    return modeId;
   },
 });
 
@@ -883,6 +977,17 @@ export const RemoveInterviewMode = mutation({
   args: { token: v.string(), id: v.id("InterviewModeTable") },
   handler: async (ctx, args) => {
     await requireSession(ctx, args.token);
+    const mode = await ctx.db.get(args.id);
     await ctx.db.delete(args.id);
+    if (mode) {
+      await recordAudit(ctx, {
+        module: "System Configuration",
+        action: "Interview mode removed",
+        summary: `Removed interview mode ${mode.label} (${mode.value}).`,
+        targetType: "interview_mode",
+        targetId: mode.value,
+        targetLabel: `Interview mode: ${mode.label}`,
+      });
+    }
   },
 });

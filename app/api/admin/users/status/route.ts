@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { clerkClient } from "@clerk/nextjs/server";
+import { recordUserAudit } from "@/lib/adminAudit";
 import { getAdminSession } from "@/lib/adminAuth";
 import { clerkErrorMessage, isClerkUserId } from "@/lib/adminUsers";
 
@@ -37,6 +38,16 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  await recordUserAudit(session.token, {
+    action: action === "suspend" ? "Users suspended" : "Users activated",
+    summary: `${action === "suspend" ? "Suspended" : "Activated"} ${succeeded} of ${ids.length} user account(s) in Clerk${failed.length ? `; ${failed.length} failed` : ""}.`,
+    result: succeeded === 0 ? "Failure" : "Success",
+    targetLabel: ids.length === 1 ? ids[0] : `${ids.length} users`,
+    metadata: [
+      { label: "Clerk user IDs", value: ids.slice(0, 20).join(", ") + (ids.length > 20 ? "…" : "") },
+      ...(failed.length ? [{ label: "Failures", value: failed.slice(0, 5).map((f) => `${f.id}: ${f.error}`).join("; ") }] : []),
+    ],
+  });
   return NextResponse.json(
     { ok: failed.length === 0, succeeded, failed },
     { status: failed.length > 0 && succeeded === 0 ? 400 : 200 }

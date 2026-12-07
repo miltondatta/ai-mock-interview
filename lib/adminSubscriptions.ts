@@ -383,4 +383,24 @@ export function clerkHistory(sub: ClerkSub | null) {
   return events.sort((a, b) => a.date - b.date);
 }
 
+// Current Clerk plan per user email, from the same snapshot (M9 Usage
+// Analytics plan filter / distribution). Users with no current item are
+// reported as "No plan". `complete` is false when the scan didn't cover every
+// Clerk user or some reads failed.
+export async function loadUserPlans() {
+  const snap = await getSnapshot(false);
+  const byEmail = new Map<string, string>();
+  for (const { user, sub } of snap.users) {
+    if (!user.email) continue;
+    const item = currentItem(sub);
+    const live = item && (item.status === "active" || item.status === "past_due");
+    byEmail.set(user.email.toLowerCase(), live && item.plan ? item.plan.name : "No plan");
+  }
+  return {
+    byEmail,
+    snapshotAt: snap.at,
+    complete: snap.failed === 0 && (snap.totalUsers === null ? snap.users.length < MAX_SCAN : snap.users.length >= snap.totalUsers),
+  };
+}
+
 export { MAX_SCAN };

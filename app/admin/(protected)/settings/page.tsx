@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 
-// Settings is split into sub-pages (see the sidebar's Settings sub-menu); the
-// bare /admin/settings route lands on the first one.
+// /admin/settings lands on the first settings section (General).
 export default function AdminSettingsPage() {
-  redirect("/admin/settings/change-password");
+  redirect("/admin/settings/general");
 }

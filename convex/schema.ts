@@ -137,6 +137,13 @@ export default defineSchema({
       passwordSalt: v.string(),
       mustChangePassword: v.boolean(),
       updatedAt: v.number(),
+      // Additive (M10) - My Profile. Display details for the administrator
+      // account; the username stays the login identity.
+      displayName: v.optional(v.string()),
+      contactEmail: v.optional(v.string()),
+      imageStorageId: v.optional(v.id("_storage")),
+      // Set by UpdateAdminPassword from M10 on (older changes weren't recorded).
+      passwordChangedAt: v.optional(v.number()),
     }),
     // Opaque session tokens minted on a successful admin login and stored in an
     // httpOnly cookie. Rows past expiresAt are treated as invalid.
@@ -436,6 +443,84 @@ export default defineSchema({
       actor: v.string(),
       createdAt: v.number(),
     }).index("by_entity", ["entityType", "entityId", "createdAt"]),
+    // General administrative audit log (M9). Written only by trusted server
+    // code (Convex mutations, or Next.js routes for Clerk-side actions through
+    // auditLog.AdminRecordAuditEvent with the actor resolved in Convex). Holds
+    // only operations no other log records; the Activity & Audit Logs screen
+    // merges it with BillingAuditLogTable, JobMatchingConfigAuditTable,
+    // OrganizationSeatHistoryTable and invitation/import records. There is no
+    // update or delete function for this table.
+    AdminAuditLogTable: defineTable({
+      occurredAt: v.number(),
+      actor: v.string(), // admin username, or "System"
+      module: v.string(), // see convex/auditCatalog.ts AUDIT_MODULES
+      action: v.string(), // e.g. "Organization updated"
+      summary: v.string(),
+      result: v.string(), // "Success" | "Failure"
+      targetType: v.optional(v.string()),
+      targetId: v.optional(v.string()),
+      targetLabel: v.optional(v.string()),
+      organizationId: v.optional(v.id("OrganizationTable")),
+      changes: v.optional(
+        v.array(v.object({ field: v.string(), from: v.optional(v.string()), to: v.optional(v.string()) }))
+      ),
+      metadata: v.optional(v.array(v.object({ label: v.string(), value: v.string() }))),
+      source: v.string(), // "Admin panel" | "System"
+    })
+      .index("by_occurredAt", ["occurredAt"])
+      .index("by_org_occurredAt", ["organizationId", "occurredAt"]),
+    // Support tickets (M9) - minimum viable support model. No customer portal
+    // or email provider exists, so tickets are logged by administrators on a
+    // requester's behalf; responses are stored but not delivered.
+    SupportTicketTable: defineTable({
+      ticketNumber: v.string(), // unique, "TCK-1001"
+      subject: v.string(),
+      description: v.string(),
+      category: v.string(),
+      priority: v.string(), // Low | Medium | High | Critical
+      status: v.string(), // Open | In Progress | Waiting for Customer | Resolved | Closed
+      channel: v.string(), // how the request arrived: Email | Phone | Chat | In person | Other
+      requesterUserId: v.optional(v.id("UserTable")),
+      requesterName: v.string(),
+      requesterEmail: v.string(),
+      organizationId: v.optional(v.id("OrganizationTable")),
+      assigneeKey: v.optional(v.string()), // "admin:<username>" | "user:<UserTable id>"
+      assigneeLabel: v.optional(v.string()),
+      resolution: v.optional(v.string()),
+      createdBy: v.string(),
+      createdAt: v.number(),
+      updatedAt: v.number(),
+      resolvedAt: v.optional(v.number()),
+      closedAt: v.optional(v.number()),
+    })
+      .index("by_number", ["ticketNumber"])
+      .index("by_updatedAt", ["updatedAt"])
+      .index("by_org", ["organizationId"]),
+    // Ticket thread (M9). kind: "request" (requester's message, logged by an
+    // admin) | "response" (customer-visible reply) | "note" (internal only,
+    // never customer-visible) | "event" (status/priority/assignment change).
+    SupportTicketMessageTable: defineTable({
+      ticketId: v.id("SupportTicketTable"),
+      kind: v.string(),
+      author: v.string(),
+      body: v.string(),
+      fromStatus: v.optional(v.string()),
+      toStatus: v.optional(v.string()),
+      // Responses only: delivery state. "not_sent" = no email/notification
+      // service is configured, so the reply was recorded but not delivered.
+      delivery: v.optional(v.string()),
+      createdAt: v.number(),
+    }).index("by_ticket", ["ticketId", "createdAt"]),
+    // System Health check results (M9): one row per service per check run
+    // from the System Health screen. Used for "checks passed (30 days)" and
+    // the last recorded failure - never extrapolated into uptime.
+    SystemHealthCheckTable: defineTable({
+      service: v.string(),
+      status: v.string(), // Operational | Degraded | Down
+      responseMs: v.optional(v.number()),
+      error: v.optional(v.string()),
+      checkedAt: v.number(),
+    }).index("by_service_checkedAt", ["service", "checkedAt"]),
     // Languages managed from admin Settings > Language. Codes are the ISO
     // 639-1 (or ElevenLabs-specific, e.g. "fil") language codes ElevenLabs uses.
     AdminLanguageTable: defineTable({
@@ -449,6 +534,9 @@ export default defineSchema({
       // Used for {role} when the interview has no job title, e.g. "this position".
       roleFallback: v.optional(v.string()),
       createdAt: v.number(),
+      // Additive (M10) - Language Management. Missing = active. Inactive
+      // languages are hidden from the candidate pickers; records keep them.
+      active: v.optional(v.boolean()),
     }),
     // Interview Modes managed from admin Settings > Interview Preferences and
     // listed on Create Interview / Settings > Interview Preferences.
@@ -457,6 +545,11 @@ export default defineSchema({
       label: v.string(),
       sortOrder: v.number(),
       createdAt: v.number(),
+      // Additive (M10) - Interview Modes. Missing active = active. Inactive
+      // modes are hidden from the Create Interview picker only; existing
+      // interviews and labels keep resolving.
+      description: v.optional(v.string()),
+      active: v.optional(v.boolean()),
     }),
 
     // Candidate-facing Settings page (app/(routes)/settings) - Language tab.

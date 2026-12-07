@@ -2,6 +2,7 @@ import { mutation, query, QueryCtx, MutationCtx } from "./_generated/server";
 import { ConvexError, v } from "convex/values";
 import { Doc, Id } from "./_generated/dataModel";
 import { requireSession } from "./admin";
+import { diffChanges, recordAudit, type AuditChange } from "./auditLog";
 import {
   RESERVED_ROLE_NAMES,
   SUPER_ADMIN_ROLE_KEY,
@@ -339,6 +340,18 @@ export const AdminGetRbacOverview = query({
 
 /* -------------------------------- Mutations ------------------------------- */
 
+// Added / removed permission ids for audit events (M9).
+function permissionChanges(before: readonly string[], after: readonly string[]): AuditChange[] {
+  const b = new Set(before);
+  const a = new Set(after);
+  const added = after.filter((x) => !b.has(x));
+  const removed = before.filter((x) => !a.has(x));
+  const out: AuditChange[] = [];
+  if (added.length) out.push({ field: "Permissions added", from: null, to: added.join(", ") });
+  if (removed.length) out.push({ field: "Permissions removed", from: removed.join(", "), to: null });
+  return out;
+}
+
 const roleInput = {
   name: v.string(),
   description: v.string(),
@@ -383,6 +396,16 @@ export const AdminCreateRole = mutation({
       createdAt: now,
       updatedAt: now,
     });
+    await recordAudit(ctx, {
+      module: "Roles & Permissions",
+      action: "Role created",
+      summary: `Created ${scope} role ${data.name} (${data.status}) with ${data.permissions.length} permission(s).`,
+      targetType: "role",
+      targetId: id,
+      targetLabel: `Role: ${data.name}`,
+      organizationId,
+      changes: [{ field: "Permissions", from: null, to: data.permissions.join(", ") || null }],
+    });
     return { id };
   },
 });
@@ -407,6 +430,26 @@ export const AdminUpdateRole = mutation({
       .query("RoleAssignmentTable")
       .withIndex("by_role", (q) => q.eq("roleKey", row._id))
       .collect();
+    const roleChanges = [
+      ...diffChanges(row, data, [
+        ["name", "Name"],
+        ["description", "Description"],
+        ["status", "Status"],
+      ]),
+      ...permissionChanges(row.permissions, data.permissions),
+    ];
+    if (roleChanges.length > 0) {
+      await recordAudit(ctx, {
+        module: "Roles & Permissions",
+        action: "Role updated",
+        summary: `Updated role ${data.name}; ${affected.length} assigned user(s) affected.`,
+        targetType: "role",
+        targetId: row._id,
+        targetLabel: `Role: ${data.name}`,
+        organizationId: row.organizationId,
+        changes: roleChanges,
+      });
+    }
     return { affectedUsers: affected.length };
   },
 });
@@ -426,6 +469,19 @@ export const AdminSetRolePermissions = mutation({
       .query("RoleAssignmentTable")
       .withIndex("by_role", (q) => q.eq("roleKey", row._id))
       .collect();
+    const permChanges = permissionChanges(row.permissions, data.permissions);
+    if (permChanges.length > 0) {
+      await recordAudit(ctx, {
+        module: "Roles & Permissions",
+        action: "Role permissions updated",
+        summary: `Updated permissions of role ${row.name} from the Permission Matrix; ${affected.length} assigned user(s) affected.`,
+        targetType: "role",
+        targetId: row._id,
+        targetLabel: `Role: ${row.name}`,
+        organizationId: row.organizationId,
+        changes: permChanges,
+      });
+    }
     return { affectedUsers: affected.length };
   },
 });
@@ -448,6 +504,16 @@ export const AdminSetRoleStatus = mutation({
       .query("RoleAssignmentTable")
       .withIndex("by_role", (q) => q.eq("roleKey", row._id))
       .collect();
+    await recordAudit(ctx, {
+      module: "Roles & Permissions",
+      action: args.status === "Active" ? "Role activated" : "Role deactivated",
+      summary: `Role ${row.name} is now ${args.status}; ${affected.length} assigned user(s) affected.`,
+      targetType: "role",
+      targetId: row._id,
+      targetLabel: `Role: ${row.name}`,
+      organizationId: row.organizationId,
+      changes: [{ field: "Status", from: row.status, to: args.status }],
+    });
     return { changed: true, affectedUsers: affected.length };
   },
 });
@@ -471,6 +537,15 @@ export const AdminDeleteRole = mutation({
       });
     }
     await ctx.db.delete(row._id);
+    await recordAudit(ctx, {
+      module: "Roles & Permissions",
+      action: "Role deleted",
+      summary: `Deleted unassigned role ${row.name}.`,
+      targetType: "role",
+      targetId: row._id,
+      targetLabel: `Role: ${row.name}`,
+      organizationId: row.organizationId,
+    });
     return { deleted: true };
   },
 });
@@ -616,6 +691,7 @@ export const AdminAssignRole = mutation({
     let assigned = 0;
     let changed = 0;
     const skipped: { name: string; reason: string }[] = [];
+    const auditNames: string[] = [];
     for (const userId of userIds) {
       const user = await ctx.db.get(userId);
       if (!user) {
@@ -644,6 +720,7 @@ export const AdminAssignRole = mutation({
         // Replacing removes the old role: the principal must be able to remove it.
         if (current) assertHoldsAll(p, grantedBy(current), orgId, `replace ${current.name}`);
         await ctx.db.patch(existing._id, { roleKey: role.key, assignedBy: args.actor.slice(0, 120), updatedAt: now });
+        auditNames.push(`${label} (replaced ${current?.name ?? "previous role"})`);
         changed++;
         continue;
       }
@@ -656,7 +733,20 @@ export const AdminAssignRole = mutation({
         assignedAt: now,
         updatedAt: now,
       });
+      auditNames.push(label);
       assigned++;
+    }
+    if (assigned + changed > 0) {
+      await recordAudit(ctx, {
+        module: "Roles & Permissions",
+        action: "Role assigned",
+        summary: `Assigned ${role.name} to ${assigned + changed} user(s): ${auditNames.slice(0, 10).join(", ")}${auditNames.length > 10 ? "…" : ""}.`,
+        targetType: "role",
+        targetId: role.key,
+        targetLabel: `Role: ${role.name}`,
+        organizationId: orgId ?? undefined,
+        metadata: skipped.length ? [{ label: "Skipped", value: String(skipped.length) }] : undefined,
+      });
     }
     return { assigned, changed, skipped };
   },
@@ -685,6 +775,17 @@ export const AdminChangeRoleAssignment = mutation({
     if (current) assertHoldsAll(p, grantedBy(current), orgId, `replace ${current.name}`);
     if (a.roleKey === role.key) return { changed: false };
     await ctx.db.patch(a._id, { roleKey: role.key, assignedBy: args.actor.slice(0, 120), updatedAt: Date.now() });
+    const assignee = await ctx.db.get(a.userId);
+    await recordAudit(ctx, {
+      module: "Roles & Permissions",
+      action: "Role assignment changed",
+      summary: `Changed ${assignee ? assignee.name || assignee.email : "a user"}'s ${a.scope} role from ${current?.name ?? a.roleKey} to ${role.name}.`,
+      targetType: "user",
+      targetId: a.userId,
+      targetLabel: assignee ? assignee.name || assignee.email : "User",
+      organizationId: a.organizationId,
+      changes: [{ field: "Role", from: current?.name ?? a.roleKey, to: role.name }],
+    });
     return { changed: true };
   },
 });
@@ -704,6 +805,17 @@ export const AdminRemoveRoleAssignments = mutation({
       // lower-privileged admin strip a higher-privileged user.
       if (role) assertHoldsAll(p, grantedBy(role), orgId, `remove ${role.name}`);
       await ctx.db.delete(a._id);
+      const holder = await ctx.db.get(a.userId);
+      await recordAudit(ctx, {
+        module: "Roles & Permissions",
+        action: "Role assignment removed",
+        summary: `Removed ${role?.name ?? a.roleKey} from ${holder ? holder.name || holder.email : "a user"}.`,
+        targetType: "user",
+        targetId: a.userId,
+        targetLabel: holder ? holder.name || holder.email : "User",
+        organizationId: a.organizationId,
+        changes: [{ field: "Role", from: role?.name ?? a.roleKey, to: null }],
+      });
       removed++;
     }
     return { removed };

@@ -10,12 +10,14 @@ import AdminHeader from "./AdminHeader";
 // protected layout still verifies the admin session before rendering this.
 
 interface AdminShellProps {
+  // Name shown in the header/sidebar: the M10 profile display name, else the username.
   username: string;
+  imageUrl?: string | null;
   mustChangePassword?: boolean;
   children: React.ReactNode;
 }
 
-export default function AdminShell({ username, mustChangePassword, children }: AdminShellProps) {
+export default function AdminShell({ username, imageUrl, mustChangePassword, children }: AdminShellProps) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
@@ -23,6 +25,7 @@ export default function AdminShell({ username, mustChangePassword, children }: A
     <div className="flex min-h-screen w-full bg-background">
       <AdminSidebar
         username={username}
+        imageUrl={imageUrl}
         collapsed={sidebarCollapsed}
         mobileOpen={mobileNavOpen}
         onCloseMobile={() => setMobileNavOpen(false)}
@@ -31,6 +34,7 @@ export default function AdminShell({ username, mustChangePassword, children }: A
       <div className="flex min-w-0 flex-1 flex-col">
         <AdminHeader
           username={username}
+          imageUrl={imageUrl}
           sidebarCollapsed={sidebarCollapsed}
           onToggleSidebar={() => setSidebarCollapsed((v) => !v)}
           onOpenMobileNav={() => setMobileNavOpen(true)}
@@ -39,7 +43,7 @@ export default function AdminShell({ username, mustChangePassword, children }: A
         {mustChangePassword && (
           <div className="border-b border-warning/30 bg-warning/10 px-4 py-2.5 text-sm text-warning-foreground sm:px-6">
             You&apos;re still using the temporary password.{" "}
-            <Link href="/admin/settings/change-password" className="font-semibold underline underline-offset-2">
+            <Link href="/admin/profile/change-password" className="font-semibold underline underline-offset-2">
               Change it now
             </Link>
             .

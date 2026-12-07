@@ -10,9 +10,10 @@
 //   - the protected system roles.
 //
 // Only functionality that really exists in the VivaLoops admin panel is
-// listed. Interview Management, Study Planner, AI Study Room, Question Bank,
-// Usage & Analytics, Audit Logs and Support have no administrative functions
-// today, so they have no permissions yet (add them here when they do).
+// listed. Interview Management, Study Planner, AI Study Room and Question Bank
+// have no administrative functions today, so they have no permissions yet
+// (add them here when they do). Usage & Analytics, Audit Logs, Support and
+// System Health were added in M9.
 
 export type PermissionAction = "view" | "create" | "update" | "delete" | "import" | "export" | "assign" | "manage";
 
@@ -166,12 +167,36 @@ export const PERMISSION_MODULES: PermissionModule[] = [
     ],
   },
   {
+    id: "platform",
+    label: "Platform Management",
+    categories: [
+      category("analytics", "Usage & Analytics", "Usage analytics built from application records (M9).", "org", [
+        ["view", "View usage analytics (organization-scoped roles see their organization only)."],
+        ["export", "Export usage reports."],
+      ]),
+      category("audit_logs", "Activity & Audit Logs", "Administrative audit trail (M9). Audit records are read-only.", "org", [
+        ["view", "View audit events (organization-scoped roles see their organization only)."],
+        ["export", "Export audit events.", "platform"],
+      ]),
+      category("support", "Support Management", "Support tickets and their conversations (M9).", "org", [
+        ["view", "View tickets, conversations and internal notes."],
+        ["create", "Log new support tickets."],
+        ["update", "Reply to requesters, add internal notes, change priority and status."],
+        ["assign", "Assign tickets to administrators."],
+        ["manage", "Close and reopen tickets."],
+      ]),
+      category("system_health", "System Health", "Service health checks (M9).", "platform", [
+        ["view", "View service health and run health checks."],
+      ]),
+    ],
+  },
+  {
     id: "configuration",
     label: "Configuration",
     categories: [
-      category("settings", "Settings", "General settings, languages and interview modes.", "platform", [
-        ["view", "View platform settings."],
-        ["update", "Change settings, languages and interview modes."],
+      category("settings", "Settings", "Platform settings: general, security, interview modes, languages and the read-only configuration sections (M10).", "platform", [
+        ["view", "View platform settings, integrations and storage information."],
+        ["update", "Change general and security settings, interview modes and languages."],
       ]),
     ],
   },
