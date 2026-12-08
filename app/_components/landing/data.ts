@@ -105,9 +105,9 @@ export const testimonials = [
 
 export const faqs = [
   {
-    question: "What is AI Mock Interview?",
+    question: "What is VivaLoops?",
     answer:
-      "AI Mock Interview is an AI-powered interview preparation platform that helps you practice with realistic voice-based mock interviews, analyze your resume against job descriptions, and get actionable feedback to improve.",
+      "VivaLoops is an AI-powered interview preparation platform that helps you practice with realistic voice-based mock interviews, analyze your resume against job descriptions, and get actionable feedback to improve.",
   },
   {
     question: "How does the AI interview process work?",

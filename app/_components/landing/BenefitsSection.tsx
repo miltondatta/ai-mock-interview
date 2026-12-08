@@ -9,7 +9,7 @@ export default function BenefitsSection() {
             Why Choose Us
           </span>
           <h2 className="mt-4 text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
-            Why Choose AI Mock Interview?
+            Why Choose VivaLoops?
           </h2>
         </div>
 

@@ -94,7 +94,7 @@ export default function LandingFooter() {
           <div className="lg:col-span-1">
             <Link href="/#home" className="flex items-center gap-2.5">
               <img src="/logo-icon.png" alt="Vivaloop logo" className="h-8 w-8" />
-              <span className="text-base font-bold text-white">AI Mock Interview</span>
+              <span className="text-base font-bold text-white">VivaLoops</span>
             </Link>
             <p className="mt-4 max-w-xs text-sm leading-relaxed text-white/50">
               AI-powered interview preparation to help you practice, improve and land your dream job.
@@ -119,7 +119,7 @@ export default function LandingFooter() {
         </div>
 
         <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-white/10 pt-8 sm:flex-row">
-          <p className="text-sm text-white/40">© {new Date().getFullYear()} AI Mock Interview. All rights reserved.</p>
+          <p className="text-sm text-white/40">© {new Date().getFullYear()} VivaLoops. All rights reserved.</p>
           <div className="flex items-center gap-6">
             <Link href="/privacy" className="text-sm text-white/40 transition-colors hover:text-white">
               Privacy Policy

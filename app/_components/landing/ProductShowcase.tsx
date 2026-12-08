@@ -21,7 +21,7 @@ export default function ProductShowcase() {
             Everything You Need to Prepare, in One Place
           </h2>
           <p className="mt-4 text-base text-stone-600 sm:text-lg">
-            Real tools from the AI Mock Interview platform — built to take you from resume to offer.
+            Real tools from the VivaLoops platform — built to take you from resume to offer.
           </p>
         </div>
 
