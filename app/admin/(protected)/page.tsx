@@ -75,6 +75,7 @@ export default async function AdminDashboardPage({
   const users = compare(data.newUsers, data.priorNewUsers, rangeShort);
   const active = compare(data.activeUsers, data.priorActiveUsers, rangeShort);
   const interviews = compare(data.completedInterviews, data.priorCompletedInterviews, rangeShort);
+  const orgs = compare(data.newOrganizations, data.priorNewOrganizations, rangeShort);
 
   const kpis: Kpi[] = [
     {
@@ -97,8 +98,12 @@ export default async function AdminDashboardPage({
     {
       key: "orgs",
       label: "Total Organizations",
-      value: null,
-      unavailableReason: "Organizations not tracked yet",
+      value: data.totalOrganizations.toLocaleString(),
+      delta:
+        range === "ytd"
+          ? `+${data.newOrganizations.toLocaleString()} YTD`
+          : `+${data.newOrganizations.toLocaleString()} new · ${orgs.delta}`,
+      deltaTone: data.newOrganizations > 0 ? "success" : "neutral",
     },
     {
       key: "subs",

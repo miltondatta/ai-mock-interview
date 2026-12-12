@@ -275,12 +275,18 @@ export const GetAdminDashboardOverview = query({
 
     const users = await ctx.db.query("UserTable").collect();
     const interviews = await ctx.db.query("InterviewSessionTable").collect();
+    const organizations = await ctx.db.query("OrganizationTable").collect();
 
     const inRange = (t: number, a: number, b: number) => t >= a && t < b;
 
     const newUsers = users.filter((u) => inRange(u._creationTime, start, now + 1)).length;
     const priorNewUsers =
       priorStart === null ? null : users.filter((u) => inRange(u._creationTime, priorStart, start)).length;
+
+    const totalOrganizations = organizations.length;
+    const newOrganizations = organizations.filter((o) => inRange(o.createdAt, start, now + 1)).length;
+    const priorNewOrganizations =
+      priorStart === null ? null : organizations.filter((o) => inRange(o.createdAt, priorStart, start)).length;
 
     // "Active" = started at least one interview in the window.
     const activeIn = (a: number, b: number) =>
@@ -318,19 +324,19 @@ export const GetAdminDashboardOverview = query({
         interviews: interviewCounts.get(u._id) ?? 0,
       }));
 
-    // The only administrative audit trail that exists today.
+    // General admin audit log (M9): covers organizations, RBAC, plans,
+    // settings and support, so new/updated organizations show up here too.
     const audit = await ctx.db
-      .query("JobMatchingConfigAuditTable")
-      .withIndex("by_changedAt")
+      .query("AdminAuditLogTable")
+      .withIndex("by_occurredAt")
       .order("desc")
       .take(5);
     const recentAdminActivities = audit.map((a) => ({
       _id: a._id,
-      actor: a.adminUsername,
-      settingKey: a.settingKey,
-      previousValue: a.previousValue,
-      newValue: a.newValue,
-      changedAt: a.changedAt,
+      actor: a.actor,
+      action: a.action,
+      summary: a.summary,
+      occurredAt: a.occurredAt,
     }));
 
     const jobSync = await Promise.all(
@@ -357,6 +363,9 @@ export const GetAdminDashboardOverview = query({
       totalUsers: users.length,
       newUsers,
       priorNewUsers,
+      totalOrganizations,
+      newOrganizations,
+      priorNewOrganizations,
       activeUsers,
       priorActiveUsers,
       completedInterviews,

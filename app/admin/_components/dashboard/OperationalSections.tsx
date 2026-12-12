@@ -148,17 +148,10 @@ export function RecentUserRegistrations({ users }: { users: RecentUser[] }) {
 export type AdminActivity = {
   _id: string;
   actor: string;
-  settingKey: string;
-  previousValue: unknown;
-  newValue: unknown;
-  changedAt: number;
+  action: string;
+  summary: string;
+  occurredAt: number;
 };
-
-function formatValue(v: unknown) {
-  if (v === null || v === undefined) return "—";
-  if (typeof v === "object") return JSON.stringify(v);
-  return String(v);
-}
 
 export function RecentAdministrativeActivities({ activities }: { activities: AdminActivity[] }) {
   return (
@@ -178,19 +171,15 @@ export function RecentAdministrativeActivities({ activities }: { activities: Adm
               </span>
               <div className="min-w-0 flex-1">
                 <p className="break-words text-sm text-foreground">
-                  <span className="font-semibold">{a.actor}</span> updated job matching setting{" "}
-                  <span className="font-medium">{a.settingKey}</span> from {formatValue(a.previousValue)} to{" "}
-                  {formatValue(a.newValue)}
+                  <span className="font-semibold">{a.actor}</span> · <span className="font-medium">{a.action}</span>
+                  {a.summary ? ` — ${a.summary}` : ""}
                 </p>
-                <p className="text-xs text-muted-foreground">{relativeTime(a.changedAt)}</p>
+                <p className="text-xs text-muted-foreground">{relativeTime(a.occurredAt)}</p>
               </div>
             </li>
           ))}
         </ul>
       )}
-      <p className="mt-3 text-[11px] text-muted-foreground">
-        Currently sourced from the Job Matching configuration audit trail - the only admin audit log available today.
-      </p>
     </SectionCard>
   );
 }
